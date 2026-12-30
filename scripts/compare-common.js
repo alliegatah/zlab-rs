@@ -67,20 +67,20 @@ function differs(want, have, at, out) {
   return 1;
 }
 
-function disguised(labDir, name, extra) {
-  const { disguise } = require('./disguise.js');
+function teamCases(labDir, name, extra) {
+  const { applyTeamFixture } = require('./team-fixtures.js');
   const ids = Object.keys(JSON.parse(fs.readFileSync(path.join(labDir, 'data', 'mindscape-effects.json'), 'utf8')).agents).map(Number);
   const at = Number(process.env.PART);
-  const seed = Number(process.env.DISGUISE);
+  const seed = Number(process.env.TEAM_FIXTURE);
   const out = {};
   if (process.env.TEAM) {
     const team = process.env.TEAM.split(' ').map(Number);
-    return { [`as ${team.join(' ')}`]: (log, loadout) => { disguise(labDir, log, loadout, team, seed * 100 + at); if (process.env.VERSION) log.gameVersion = process.env.VERSION; if (extra) extra(log); } };
+    return { [`as ${team.join(' ')}`]: (log, loadout) => { applyTeamFixture(labDir, log, loadout, team, seed * 100 + at); if (process.env.VERSION) log.gameVersion = process.env.VERSION; if (extra) extra(log); } };
   }
   for (let g = at; g * 3 < ids.length; g += 10) {
     const team = [0, 1, 2].map((k) => ids[(g * 3 + k * (1 + seed) + seed) % ids.length]);
     if (name.startsWith('battle22')) return out;
-    out[`as ${team.join(' ')}`] = (log, loadout) => disguise(labDir, log, loadout, team, seed * 100 + g);
+    out[`as ${team.join(' ')}`] = (log, loadout) => applyTeamFixture(labDir, log, loadout, team, seed * 100 + g);
   }
   return out;
 }
@@ -97,7 +97,7 @@ async function run({ names = [], flags, expected, cases = CASES, limit = 25, kee
     const loadoutFile = path.join(logDir, name.replace(/_.*/, '_loadout.json'));
     if (!fs.existsSync(loadoutFile)) continue;
     const played = path.join(tmp, 'loadout.json');
-    const wanted = process.env.DISGUISE ? disguised(labDir, name, cases[process.env.EXTRA]) : cases;
+    const wanted = process.env.TEAM_FIXTURE ? teamCases(labDir, name, cases[process.env.EXTRA]) : cases;
     for (const [label, change] of Object.entries(wanted)) {
       const log = JSON.parse(fs.readFileSync(path.join(logDir, name), 'utf8'));
       const loadout = JSON.parse(fs.readFileSync(loadoutFile, 'utf8'));
@@ -114,9 +114,9 @@ async function run({ names = [], flags, expected, cases = CASES, limit = 25, kee
       }
       let cwd = ROOT;
       const files = madeData ? madeData(lab, a) : {};
-      if (process.env.FAKE) {
+      if (process.env.PATCH_FIXTURE) {
         lab.registry.gear = { ...gear };
-        lab.registry.patches = require('./fake-patches.js').fakePatches(lab, a, Number(process.env.FAKE));
+        lab.registry.patches = require('./patch-fixtures.js').buildPatchFixture(lab, a, Number(process.env.PATCH_FIXTURE));
         files.patches = lab.registry.patches;
       }
       if (Object.keys(files).length) {

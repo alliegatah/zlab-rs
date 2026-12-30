@@ -8,9 +8,9 @@ const { execFileSync } = require('node:child_process');
 const [exe, logDir] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const only = process.argv[4];
 const SUBS = ['worn', 'crit', 'all'];
-const DATA = [...fs.readFileSync(path.join(__dirname, 'page.js'), 'utf8').match(/const DATA = \[(.*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+const DATA = [...fs.readFileSync(path.join(ROOT, 'js', 'page.js'), 'utf8').match(/const DATA = \[(.*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 
-require('./lab.js');
+require('../js/lab.js');
 
 (async () => {
   const program = await WebAssembly.compile(fs.readFileSync(path.join(ROOT, 'lab.wasm')));

@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process');
 
 const [labDir, exe, logDir] = process.argv.slice(2, 5).map((p) => path.resolve(p));
 const only = process.argv[5];
-const { disguise } = require('./disguise.js');
+const { applyTeamFixture } = require('./team-fixtures.js');
 const { random } = require('./compare-choices.js');
 
 const { openLab } = require('./compare-common.js');
@@ -84,7 +84,7 @@ const nameOf = (id) => Object.keys(names).find((k) => names[k].id === id);
 
 const casting = (team, seed) => (log, loadout) => {
   if (Array.isArray(log.hits)) return;
-  disguise(labDir, log, loadout, team, seed);
+  applyTeamFixture(labDir, log, loadout, team, seed);
   const next = random(seed * 31 + log.hits.rows.length);
   const at = Object.fromEntries(log.hits.columns.map((c, i) => [c, i]));
   const by = Object.fromEntries(loadout.avatars.map((v) => [nameOf(Number(v.avatar_id)), VEIL_SKILLS[v.avatar_id]]));

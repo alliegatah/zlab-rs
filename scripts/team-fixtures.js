@@ -46,7 +46,7 @@ function poolOf(...roots) {
   return Object.fromEntries(Object.entries(pool).map(([k, v]) => [k, [...v]]));
 }
 
-function disguise(labDir, log, loadout, wanted, seed) {
+function applyTeamFixture(labDir, log, loadout, wanted, seed) {
   const data = (f) => JSON.parse(fs.readFileSync(path.join(labDir, 'data', `${f}.json`), 'utf8'));
   const names = data('agents_registry');
   const nameOf = new Map(Object.entries(names).map(([n, x]) => [String(x.id), [n, x]]));
@@ -152,4 +152,4 @@ function disguise(labDir, log, loadout, wanted, seed) {
   return swaps.map((s) => s.to);
 }
 
-module.exports = { disguise };
+module.exports = { applyTeamFixture };

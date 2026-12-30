@@ -11,7 +11,7 @@ function terms({ attackerTerms, hitModTerms, parseSourceTerms }, hits) {
   return [...out.values()];
 }
 
-function fakePatches(lab, a, seed) {
+function buildPatchFixture(lab, a, seed) {
   const next = random(seed);
   const { registry } = lab;
   const pick = (list) => list[Math.floor(next() * list.length)];
@@ -93,8 +93,8 @@ function fakePatches(lab, a, seed) {
     });
   });
   steps.forEach((s) => s.changes.forEach((c) => { if (next() < 0.03) c.timeline = true; }));
-  if (process.env.FAKE_ONLY) steps.forEach((s) => { s.changes = s.changes.filter((c) => new RegExp(process.env.FAKE_ONLY).test(JSON.stringify(c))); });
+  if (process.env.PATCH_FILTER) steps.forEach((s) => { s.changes = s.changes.filter((c) => new RegExp(process.env.PATCH_FILTER).test(JSON.stringify(c))); });
   return JSON.parse(JSON.stringify({ data: '1.0.0', latest: '9.9.2', patches: steps }));
 }
 
-module.exports = { fakePatches };
+module.exports = { buildPatchFixture };
