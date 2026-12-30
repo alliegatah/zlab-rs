@@ -70,7 +70,7 @@ const CASES = {
       const log = JSON.parse(fs.readFileSync(path.join(logDir, name), 'utf8'));
       change(log);
       fs.writeFileSync(made, JSON.stringify(log));
-      const rust = new Map(JSON.parse(execFileSync(exe, [made, loadoutFile, '--analysis', '--gear'], { encoding: 'utf8', maxBuffer: 1 << 30, cwd: __dirname })).map((x) => [x.key, x]));
+      const rust = new Map(JSON.parse(execFileSync(exe, [made, loadoutFile, '--analysis', '--gear'], { encoding: 'utf8', maxBuffer: 1 << 30, cwd: path.dirname(__dirname) })).map((x) => [x.key, x]));
       const js = expected(lab, lab.analyse(log, loadout));
       if (js.size !== rust.size) console.log(`${name} (${label}): ${js.size} rows, Rust has ${rust.size}`);
       js.forEach((want, key) => {

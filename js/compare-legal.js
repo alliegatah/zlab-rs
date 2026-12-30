@@ -3,13 +3,14 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const ROOT = path.dirname(__dirname);
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const { random } = require('./compare-choices.js');
 
 const [exe, logDir] = process.argv.slice(2, 4).map((p) => p && path.resolve(p));
 const only = process.argv[4];
-const site = path.resolve(process.env.SITE || path.join(__dirname, '..', 'ZZZ'), 'js', 'app.js');
+const site = path.resolve(process.env.SITE || path.join(ROOT, '..', 'ZZZ'), 'js', 'app.js');
 const source = fs.readFileSync(site, 'utf8');
 const part = source.slice(source.indexOf('function normalizeSubstatName'), source.indexOf('function calculateActorSubstatsLive'));
 const statusOf = vm.runInNewContext(`${part}; const getAgentClassAndElement = () => 'Attack • Fire'; const getDefaultSubstatsAndMainstats = () => ({}); getSubstatBudgetStatus`);
@@ -37,8 +38,8 @@ console.log(`${made.length} random builds, ${[...wanted].filter((x) => x === '1'
 
 for (const name of logDir ? fs.readdirSync(logDir).filter((f) => /^battle\d+_(?!loadout).*\.json$/.test(f) && (!only || f.startsWith(only))) : []) {
   const files = [name, name.replace(/_.*/, '_loadout.json')].map((f) => path.join(logDir, f));
-  for (const { name: agent } of JSON.parse(execFileSync(exe, [...files, '--json'], { cwd: __dirname, encoding: 'utf8', maxBuffer: 1 << 28 })).agents.map((a) => ({ name: a.agent }))) {
-    const { rows } = JSON.parse(execFileSync(exe, [...files, `--agent=${agent}`, '--best', '--json'], { cwd: __dirname, encoding: 'utf8' }));
+  for (const { name: agent } of JSON.parse(execFileSync(exe, [...files, '--json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })).agents.map((a) => ({ name: a.agent }))) {
+    const { rows } = JSON.parse(execFileSync(exe, [...files, `--agent=${agent}`, '--best', '--json'], { cwd: ROOT, encoding: 'utf8' }));
     const bad = rows.filter((r) => {
       const rolls = NAMES.map((n) => { const x = r.subs.split(', ').find((t) => t.slice(t.indexOf(' ') + 1) === n); return x ? parseFloat(x) : 2; });
       return !legal(rolls, r.mains.split(', '));

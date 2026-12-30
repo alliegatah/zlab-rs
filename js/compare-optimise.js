@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { run } = require('./compare-common.js');
 
-const site = path.resolve(process.env.SITE || path.join(__dirname, '..', 'ZZZ'), 'js');
+const site = path.resolve(process.env.SITE || path.join(path.dirname(__dirname), '..', 'ZZZ'), 'js');
 const { optimise } = require(path.join(site, 'lab-optimise.js'));
 const realloc = require(path.join(site, 'lab-realloc.js'));
 

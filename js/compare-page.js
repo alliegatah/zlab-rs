@@ -33,7 +33,7 @@ async function openPage(dir) {
     }
     return at[id];
   };
-  const ctx = vm.createContext({ console, performance, structuredClone, setTimeout, clearTimeout, TextDecoder, TextEncoder, WebAssembly, t: (x) => x, tn: (x) => x, APP_STATE: {} });
+  const ctx = vm.createContext({ console, navigator: {}, performance, structuredClone, setTimeout, clearTimeout, TextDecoder, TextEncoder, WebAssembly, t: (x) => x, tn: (x) => x, APP_STATE: {} });
   ctx.window = ctx;
   ctx.document = { getElementById: get, createElement: element };
   ctx.Option = function (text, value) { return { text, value: String(value) }; };
@@ -66,7 +66,7 @@ const choose = (get, id, file) => {
 };
 
 (async () => {
-  const pages = [await openPage(labDir), await openPage(__dirname)];
+  const pages = [await openPage(labDir), await openPage(path.dirname(__dirname))];
   const spent = [0, 0];
   let steps = 0;
   let wrong = 0;

@@ -228,7 +228,7 @@ const CASES = {
       if (label !== 'as logged') asTable(log);
       change(log, names, own);
       fs.writeFileSync(made, JSON.stringify(log));
-      const rust = JSON.parse(execFileSync(exe, [made, loadoutFile, '--analysis'], { encoding: 'utf8', maxBuffer: 1 << 30, cwd: __dirname }));
+      const rust = JSON.parse(execFileSync(exe, [made, loadoutFile, '--analysis'], { encoding: 'utf8', maxBuffer: 1 << 30, cwd: path.dirname(__dirname) }));
       const before = [compared, wrong.length];
       same(`${name} (${label})`, JSON.parse(JSON.stringify(expected(lab, lab.analyse(log, loadout)))), rust);
       console.log(`${name} (${label}): ${compared - before[0]} values, ${wrong.length - before[1]} different`);

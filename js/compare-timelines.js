@@ -149,7 +149,7 @@ const CASES = {
       change(log, loadout);
       fs.writeFileSync(worn, JSON.stringify(loadout));
       fs.writeFileSync(made, JSON.stringify(log));
-      const rust = Object.fromEntries(JSON.parse(execFileSync(exe, [made, worn, '--analysis', '--team'], { encoding: 'utf8', maxBuffer: 1 << 30, cwd: __dirname })).map((x) => [x.name, x.rows]));
+      const rust = Object.fromEntries(JSON.parse(execFileSync(exe, [made, worn, '--analysis', '--team'], { encoding: 'utf8', maxBuffer: 1 << 30, cwd: path.dirname(__dirname) })).map((x) => [x.name, x.rows]));
       const js = expected(lab, lab.analyse(log, loadout), log);
       for (const [k, want] of Object.entries(js)) {
         const have = rust[k];

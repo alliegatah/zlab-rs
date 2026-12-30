@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const ROOT = path.dirname(__dirname);
 const { execFileSync } = require('node:child_process');
 
 const [exe, logDir] = process.argv.slice(2, 4).map((p) => path.resolve(p));
@@ -12,8 +13,8 @@ const DATA = [...fs.readFileSync(path.join(__dirname, 'page.js'), 'utf8').match(
 require('./lab.js');
 
 (async () => {
-  const program = await WebAssembly.compile(fs.readFileSync(path.join(__dirname, 'lab.wasm')));
-  const call = openLab(program, DATA.map((name) => [Buffer.from(name), fs.readFileSync(path.join(__dirname, 'data', `${name}.json`))]));
+  const program = await WebAssembly.compile(fs.readFileSync(path.join(ROOT, 'lab.wasm')));
+  const call = openLab(program, DATA.map((name) => [Buffer.from(name), fs.readFileSync(path.join(ROOT, 'data', `${name}.json`))]));
   let wrong = 0;
   for (const name of fs.readdirSync(logDir).filter((f) => /^battle\d+_(?!loadout).*\.json$/.test(f) && (!only || f.startsWith(only)))) {
     const files = [name, name.replace(/_.*/, '_loadout.json')].map((f) => path.join(logDir, f));
@@ -36,7 +37,7 @@ require('./lab.js');
           rows.push(...found.rows);
         }
         const ms = performance.now() - start;
-        const cli = JSON.parse(execFileSync(exe, [...files, `--agent=${agent}`, '--best', `--subs=${SUBS[subs]}`, '--json'], { cwd: __dirname, encoding: 'utf8' }));
+        const cli = JSON.parse(execFileSync(exe, [...files, `--agent=${agent}`, '--best', `--subs=${SUBS[subs]}`, '--json'], { cwd: ROOT, encoding: 'utf8' }));
         const text = (list) => JSON.stringify(list.map(({ value, ...r }) => ({ ...r, value: value.toPrecision(12) })).sort((a, b) => (a.engine < b.engine ? -1 : 1)));
         const same = text(rows) === text(cli.rows) && tried === cli.tried;
         wrong += same ? 0 : 1;

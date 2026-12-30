@@ -69,7 +69,7 @@
   }
 
   function helper() {
-    const w = new Worker('worker.js');
+    const w = new Worker('js/worker.js');
     busy.push(w);
     w.postMessage({ program, data, log: files.log, loadout: files.loadout });
     return (agent, numbers) => new Promise((done, fail) => {

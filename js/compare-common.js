@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const ROOT = path.dirname(__dirname);
 const { execFileSync } = require('node:child_process');
 
 const [labDir, exe, logDir] = process.argv.slice(2, 5).map((p) => path.resolve(p));
@@ -111,7 +112,7 @@ async function run({ names = [], flags, expected, cases = CASES, limit = 25, kee
         a = lab.LoadoutModel.withDa(a, lab.ParseDaBuffs.transformHits(a.run, a.model, { seasonId, bossId, stacks: stacks == null ? null : Number(stacks), stallSec: Number(stallSec) || 0 }));
         moved.push(`--season=${seasonId}`, `--boss=${bossId}`, ...(stacks == null ? [] : [`--stacks=${stacks}`]), `--stall=${Number(stallSec) || 0}`);
       }
-      let cwd = __dirname;
+      let cwd = ROOT;
       const files = madeData ? madeData(lab, a) : {};
       if (process.env.FAKE) {
         lab.registry.gear = { ...gear };
@@ -121,7 +122,7 @@ async function run({ names = [], flags, expected, cases = CASES, limit = 25, kee
       if (Object.keys(files).length) {
         cwd = tmp;
         fs.mkdirSync(path.join(tmp, 'data'), { recursive: true });
-        fs.readdirSync(path.join(__dirname, 'data')).forEach((f) => fs.copyFileSync(path.join(__dirname, 'data', f), path.join(tmp, 'data', f)));
+        fs.readdirSync(path.join(ROOT, 'data')).forEach((f) => fs.copyFileSync(path.join(ROOT, 'data', f), path.join(tmp, 'data', f)));
         Object.entries(files).forEach(([f, x]) => fs.writeFileSync(path.join(tmp, 'data', `${f}.json`), JSON.stringify(x)));
       }
       const asked = path.join(tmp, 'asked.json');
