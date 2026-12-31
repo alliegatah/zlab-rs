@@ -296,14 +296,7 @@ impl Lab {
             return;
         }
         let source = format!("{}: {}", a.cast.names[owner.who], e.label);
-        let mut old = p.old.clone();
-        if p.changed
-            && p.old.is_some()
-            && let Some(x) = &p.new
-            && x.by_mindscape
-        {
-            old = Some(x.clone());
-        }
+        let old = p.effective_old();
         let x_old = c.io.old[e.input.at()];
         let x_new = c.io.new[e.input.at()];
         let hit_out = e.is_hit_output();
@@ -311,7 +304,7 @@ impl Lab {
             return;
         }
         let flat_out = e.output == "baseFlat";
-        let was: Option<f64> = if let Some(x) = &old { x.value(x_old) } else { Some(0.0) };
+        let was: Option<f64> = if let Some(x) = old { x.value(x_old) } else { Some(0.0) };
         let now: Option<f64> = if let Some(x) = &p.new { x.value(x_new) } else { Some(0.0) };
         if was.is_none() || now.is_none() || (e.bucket.is_none() && !hit_out && !flat_out) {
             out.unread.push(Note { source: source.clone(), why: format!("{} not available", e.input.text()), text: String::new(), line: String::new() });
@@ -457,7 +450,7 @@ impl Lab {
                     let Some((v0, v1)) = g.at(t) else {
                         continue;
                     };
-                    out.at[i][bucket_on(bucket, &rows[row])] += n * m * (value_or_zero(&p.new, v1) - value_or_zero(&old, v0)) * unit[i];
+                    out.at[i][bucket_on(bucket, &rows[row])] += n * m * (value_or_zero(p.new.as_ref(), v1) - value_or_zero(old, v0)) * unit[i];
                 }
                 let how = if spec.estimated.is_empty() {
                     "the stacks from the buff stretches, the owner's Impact at each gain from its window's stretches".to_string()
@@ -571,14 +564,14 @@ impl Lab {
                 at = g.at(h.ms());
             }
             if let Some(x) = at {
-                v0 = value_or_zero(&old, x.0);
-                v1 = value_or_zero(&p.new, x.1);
+                v0 = value_or_zero(old, x.0);
+                v1 = value_or_zero(p.new.as_ref(), x.1);
             } else if inverted
                 && let Some(x) = &old
                 && let Some(q) = x.input_at(l, invert_scale, x_old)
             {
                 v0 = x.value(Some(q)).unwrap_or(0.0);
-                v1 = value_or_zero(&p.new, q + (if e.input == KitInput::Atk { c.io.screen[0] * (1.0 + atk_at(&combat, h.ms())) } else { dx }));
+                v1 = value_or_zero(p.new.as_ref(), q + (if e.input == KitInput::Atk { c.io.screen[0] * (1.0 + atk_at(&combat, h.ms())) } else { dx }));
             }
             if flat_out {
                 let base = h.base_damage.unwrap_or(0.0);
@@ -681,10 +674,11 @@ impl Lab {
     }
 }
 
-fn value_or_zero(e: &Option<KitEffect>, x: f64) -> f64 {
-    if let Some(k) = e { k.value(Some(x)).unwrap_or(0.0) } else { 0.0 }
+fn value_or_zero(e: Option<&KitEffect>, x: f64) -> f64 {
+    e.and_then(|k| k.value(Some(x))).unwrap_or(0.0)
 }
 impl Registry {
+    #[cfg(feature = "mindscapes")]
     pub fn logged_scale(&self, m: &Actor, name: &str) -> f64 {
         let mut out: f64 = 1.0;
         let Some(rec) = self.mindscapes.get(&m.id) else {
@@ -700,5 +694,10 @@ impl Registry {
             }
         }
         out
+    }
+
+    #[cfg(not(feature = "mindscapes"))]
+    pub fn logged_scale(&self, _m: &Actor, _name: &str) -> f64 {
+        1.0
     }
 }

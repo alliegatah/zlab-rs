@@ -34,7 +34,7 @@ impl Report {
             ));
         }
         out.push_str(&format!("\nStunned {} of the fight, {} windows\n", percent(self.stun_seconds, self.duration_sec), self.stun_windows.len()));
-        out.clone()
+        out
     }
 }
 
@@ -54,7 +54,7 @@ pub fn count(n: f64) -> String {
         }
         out.push_str(&digits[i..i + 1]);
     }
-    out.clone()
+    out
 }
 pub fn left(s: &str, width: usize) -> String {
     if s.len() < width { format!("{s}{}", " ".repeat(width - s.len())) } else { s.to_string() }

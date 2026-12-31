@@ -328,6 +328,7 @@ impl Lab {
 
 pub const MS_KINDS: [&str; 6] = ["energy", "daze", "buildup", "other", "newHits", "unpriced"];
 
+#[cfg(feature = "mindscapes")]
 impl NewPrice {
     fn is_read(&self, up: bool) -> bool {
         if self.zero.is_some() || self.in_line || self.burn_ticks.is_some() {
@@ -337,6 +338,7 @@ impl NewPrice {
     }
 }
 
+#[cfg(feature = "mindscapes")]
 impl Mindscapes {
     pub fn timeline_kinds(&self, from: usize, to: usize) -> Vec<String> {
         let mut kinds = Set::<String>::default();
@@ -359,6 +361,7 @@ impl Mindscapes {
     }
 }
 
+#[cfg(feature = "probes")]
 #[derive(Clone, Serialize)]
 pub struct ConversionRow {
     pub key: String,
@@ -375,6 +378,7 @@ pub struct ConversionRow {
     pub caution: String,
 }
 
+#[cfg(feature = "probes")]
 impl Conversion {
     pub fn row(&self, key: &str) -> ConversionRow {
         ConversionRow {
@@ -394,6 +398,7 @@ impl Conversion {
     }
 }
 
+#[cfg(feature = "probes")]
 pub fn probe_conversions(a: Analysis, r: Registry, asked: Node<'_>) -> String {
     let lab = Lab::open(a, r);
     let mut out: Vec<ConversionRow> = Vec::new();

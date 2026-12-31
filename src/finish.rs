@@ -20,8 +20,10 @@ pub const R_SHARP: usize = 8;
 
 pub const R_KIT: usize = 9;
 
+#[cfg(feature = "standalone")]
 pub const FLAT_UNREAD: &str = "its flat base term is not in this log's base damage";
 
+#[cfg(feature = "standalone")]
 #[derive(Clone, Copy)]
 pub struct Priced {
     pub hit: usize,
@@ -30,6 +32,7 @@ pub struct Priced {
     pub ratios: [f64; 10],
 }
 
+#[cfg(feature = "standalone")]
 #[derive(Clone)]
 pub struct Projection {
     pub baseline: f64,
@@ -52,20 +55,20 @@ impl Hit {
         if !self.crit {
             return false;
         }
-        for part in self.other_modifiers.to_lowercase().split(";") {
-            let at = part.find("=").unwrap_or(part.len());
-            if at == part.len() {
+        for part in self.other_modifiers.split(';') {
+            let Some((left, right)) = part.split_once('=') else {
                 continue;
-            }
-            let key = part[0..at].trim();
-            if key == "definitelycritical" || key == "actor_definitelycritical" {
-                return parse_number(part[at + 1..part.len()].trim()).unwrap_or(0.0) >= 1.0;
+            };
+            let key = left.trim();
+            if key.eq_ignore_ascii_case("definitelycritical") || key.eq_ignore_ascii_case("actor_definitelycritical") {
+                return parse_number(right.trim()).unwrap_or(0.0) >= 1.0;
             }
         }
         false
     }
 }
 
+#[cfg(feature = "standalone")]
 impl Lab {
     pub fn finish(&self, preps: &[Prep], n: usize) -> Projection {
         let p = &preps[n];
@@ -103,6 +106,7 @@ impl Lab {
     }
 }
 
+#[cfg(feature = "mindscapes")]
 impl HitChange {
     pub fn applied(&self, h: &Hit, logged: f64, factor: f64, r: [f64; 10], d: [f64; 23], anom_crit: f64) -> f64 {
         let mut out = if self.drop { 0.0 } else { logged * (1 + self.copies) as f64 };

@@ -10,6 +10,19 @@ pub struct KitPair {
     pub changed: bool,
 }
 
+impl KitPair {
+    pub fn effective_old(&self) -> Option<&KitEffect> {
+        if self.changed
+            && self.old.is_some()
+            && let Some(x) = &self.new
+            && x.by_mindscape
+        {
+            return Some(x);
+        }
+        self.old.as_ref()
+    }
+}
+
 #[derive(Clone)]
 pub struct KitLog {
     pub names: Vec<bool>,
@@ -325,6 +338,7 @@ impl Choice {
 }
 
 impl Registry {
+    #[cfg(feature = "mindscapes")]
     pub fn priced_mindscape(&self, m: &Actor, c: &Option<Choice>) -> usize {
         if let Some(x) = c
             && let Some(k) = x.mindscape
@@ -332,6 +346,11 @@ impl Registry {
         {
             return k.min(6);
         }
+        m.build.mindscape
+    }
+
+    #[cfg(not(feature = "mindscapes"))]
+    pub fn priced_mindscape(&self, m: &Actor, _c: &Option<Choice>) -> usize {
         m.build.mindscape
     }
 }
@@ -511,17 +530,29 @@ impl Registry {
         let mut am_pct: f64 = 0.0;
         let mut impact_pct: f64 = 0.0;
         let mut am_flat: f64 = 0.0;
-        let mut list: Vec<(&str, f64)> = Vec::new();
-        for m in &b.mains {
-            if let Some(x) = self.mainstats.get(m) {
-                list.push((&x.stat, x.value));
+        let mut add = |stat: &str, value: f64| match stat {
+            "er" => er_pct += value,
+            "amPct" => am_pct += value,
+            "am" => {
+                if value > 1.5 {
+                    am_flat += value;
+                } else {
+                    am_pct += value;
+                }
+            }
+            "impactPct" => impact_pct += value,
+            _ => {}
+        };
+        for m in b.mains {
+            if let Some(x) = self.main_bonus(m) {
+                add(&x.stat, x.value);
             }
         }
         for id in b.sets() {
             if let Some(d) = self.discs.get(&id) {
                 for l in &d.two {
                     if l.trigger.is_none() && !l.conditional {
-                        list.push((&l.stat, l.value));
+                        add(&l.stat, l.value);
                     }
                 }
             }
@@ -529,28 +560,7 @@ impl Registry {
         if let Some(e) = self.engines.get(&b.engine)
             && let Some(x) = &e.advanced
         {
-            list.push((&x.stat, x.value));
-        }
-        for x in &list {
-            match x.0 {
-                "er" => {
-                    er_pct += x.1;
-                }
-                "amPct" => {
-                    am_pct += x.1;
-                }
-                "am" => {
-                    if x.1 > 1.5 {
-                        am_flat += x.1;
-                    } else {
-                        am_pct += x.1;
-                    }
-                }
-                "impactPct" => {
-                    impact_pct += x.1;
-                }
-                _ => {}
-            }
+            add(&x.stat, x.value);
         }
         let mut regen = base.energy_regen;
         if let Some(old) = base.old_regen

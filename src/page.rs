@@ -229,7 +229,7 @@ impl View {
                 out.push_str(&format!("- {u}\n"));
             }
         }
-        out.clone()
+        out
     }
 }
 

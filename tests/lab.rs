@@ -1,4 +1,5 @@
 use loadout_lab::*;
+#[cfg(feature = "standalone")]
 use std::cmp::Ordering;
 
 fn doc(json: &str) -> Doc {
@@ -16,6 +17,10 @@ fn table_of(json: &str) -> Table {
 #[test]
 fn names_codenames_spacing_and_case_all_give_the_usual_name() {
     let names = Names::new();
+    assert_eq!(names.id("S0Anby"), 1381);
+    for alias in ["StarlightBilly", "StarlightBillyKid", "Starlight  Billy"] {
+        assert_eq!(names.id(alias), 1531);
+    }
     assert!(names.logged("SilverAnby") == "SS - Anby");
     assert!(names.logged(" pan yinhu ") == "Pan Yinhu");
     assert!(names.logged("Yixuan") == "Yi Xuan");
@@ -111,6 +116,7 @@ fn ember_scar_shares_follow_the_patch() {
     assert!(EmberShares::at("", 6).ashfall == 0.8);
 }
 
+#[cfg(feature = "standalone")]
 #[test]
 fn names_sort_as_the_page_lists_them_brackets_digits_then_letters_whatever_their_case() {
     assert!(name_order("[Vortex] Arrow", "Bashful Demon") == Ordering::Less);
@@ -119,6 +125,7 @@ fn names_sort_as_the_page_lists_them_brackets_digits_then_letters_whatever_their
     assert!(name_order("Zanshin", "the Vault") == Ordering::Greater);
 }
 
+#[cfg(feature = "standalone")]
 #[test]
 fn a_change_keeps_two_decimals_and_its_sign() {
     assert!(change_text(44.156) == "+44.16%");
@@ -127,7 +134,7 @@ fn a_change_keeps_two_decimals_and_its_sign() {
 }
 
 fn legal(mains: [&str; 3], rolls: Rolls) -> bool {
-    legal_rolls(&rolls, &mains.map(|m| Some(m.to_string())))
+    legal_rolls(&rolls, &mains.map(|m| Some(MainStat::parse(m))))
 }
 
 #[test]
@@ -161,4 +168,16 @@ fn two_substats_or_six_rolls_in_a_flat_one_raise_a_matching_cap_by_2() {
 fn uncanonical_main_names_still_enforce_the_matching_substat_cap() {
     assert!(!legal(["Anomaly Proficiency", "DMG%", "ER"], [8.0, 8.0, 8.0, 14.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]));
     assert!(legal(["Anomaly Proficiency", "DMG%", "ER"], [2.0, 2.0, 14.0, 14.0, 2.0, 2.0, 6.0, 2.0, 2.0, 2.0]));
+}
+
+#[test]
+fn drive_disc_slots_are_unique_and_in_range() {
+    let r = Registry::empty();
+    for (slots, valid) in
+        [(vec![1, 2, 3, 4, 5, 6], true), (vec![3], true), (vec![1, 1], false), (vec![0], false), (vec![7], false), (vec![1, 2, 3, 4, 5, 6, 1, 2], false)]
+    {
+        let discs = slots.iter().map(|slot| serde_json::json!({"slot": slot})).collect::<Vec<_>>();
+        let loadout = doc(&serde_json::json!({"avatars": [{"drive_discs": discs}]}).to_string());
+        assert_eq!(Build::all(loadout.root(), &r).is_ok(), valid);
+    }
 }

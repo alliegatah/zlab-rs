@@ -466,70 +466,47 @@ impl Lab {
     }
 }
 
-#[derive(Clone)]
-pub struct PatchedRun {
-    pub engine: Option<Measured>,
-    pub four: Option<Measured>,
-    pub kit: Option<Vec<[f64; 23]>>,
-    pub notes: Vec<Note>,
-}
-
 impl Lab {
-    pub fn patched_run(&self, n: usize, plan: &PatchPlan, c: &Worn, engine: Option<Measured>, four: Option<Measured>, ms_to: usize) -> PatchedRun {
-        let mut out = PatchedRun { engine, four, kit: None, notes: Vec::new() };
+    pub fn patch_measured(&self, n: usize, c: &Worn, is_engine: bool, m: &Measured, notes: &mut Vec<Note>) -> Option<Measured> {
+        let plan = self.plan.as_ref()?;
         let me = &self.a.actors[n];
         let w = &self.base[n].worn;
-        for is_engine in [true, false] {
-            let (piece, id) = if is_engine { (0, w.engine_id) } else { (4, w.four_id) };
-            let list = plan.changes.iter().filter(|&x| x.gear && x.piece == piece && x.id == id).cloned().collect::<Vec<_>>();
-            let held = if is_engine { out.engine.clone() } else { out.four.clone() };
-            let Some(m) = &held else {
-                continue;
-            };
-            if list.is_empty() {
-                continue;
+        let (piece, id) = if is_engine { (0, w.engine_id) } else { (4, w.four_id) };
+        let list = plan.changes.iter().filter(|x| x.gear && x.piece == piece && x.id == id).cloned().collect::<Vec<_>>();
+        if list.is_empty() {
+            return None;
+        }
+        if m.stacks.is_some() {
+            let (from, to) = if is_engine { (&w.engine, &c.engine) } else { (&w.four, &c.four) };
+            return self.patch_stacks(n, m, from, to);
+        }
+        let mut p = self.patch_logged(&me.hits, &list, Some(me.who));
+        for k in 0..list.len() {
+            let mut replayed = false;
+            if let Some(cov) = m.covered
+                && let Some(b) = bucket_of_stat(&list[k].line_stat)
+            {
+                replayed = cov & (1 << b) == 0;
             }
-            let next: Option<Measured>;
-            if m.stacks.is_some() {
-                next = self.patch_stacks(
-                    n,
-                    m,
-                    &(if is_engine { w.engine.clone() } else { w.four.clone() }),
-                    &(if is_engine { c.engine.clone() } else { c.four.clone() }),
-                );
-                if next.is_none() {
-                    continue;
-                }
-            } else {
-                let mut p = self.patch_logged(&me.hits, &list, Some(me.who));
-                for k in 0..list.len() {
-                    let mut replayed = false;
-                    if let Some(cov) = m.covered
-                        && let Some(b) = bucket_of_stat(&list[k].line_stat)
-                    {
-                        replayed = cov & (1 << b) == 0;
-                    }
-                    if !replayed {
-                        p.report(&list, k, &mut out.notes);
-                    }
-                }
-                for i in 0..p.at.len() {
-                    for k in 0..BUCKETS {
-                        p.at[i][k] += m.at[i][k];
-                    }
-                }
-                next = Some(Measured { at: p.at, covered: m.covered, replayed: Vec::new(), stacks: None });
-            }
-            if is_engine {
-                out.engine = next;
-            } else {
-                out.four = next;
+            if !replayed {
+                p.report(&list, k, notes);
             }
         }
+        for i in 0..p.at.len() {
+            for k in 0..BUCKETS {
+                p.at[i][k] += m.at[i][k];
+            }
+        }
+        Some(Measured { at: p.at, covered: m.covered, replayed: Vec::new(), stacks: None })
+    }
+
+    pub fn patch_kit(&self, n: usize, ms_to: usize, notes: &mut Vec<Note>) -> Option<Vec<[f64; 23]>> {
+        let plan = self.plan.as_ref()?;
+        let me = &self.a.actors[n];
         let kit =
             plan.changes.iter().filter(|&x| !x.gear && !x.da && !(self.a.is_agent(n, x.id, &x.agent) && ms_to < x.min_mindscape)).cloned().collect::<Vec<_>>();
         if kit.is_empty() {
-            return out;
+            return None;
         }
         let mut p = self.patch_logged(&me.hits, &kit, None);
         let unnamed =
@@ -547,7 +524,7 @@ impl Lab {
                     p.at[i][b.0] += b.1;
                 }
             }
-            out.notes.push(Note {
+            notes.push(Note {
                 source: x.label(),
                 why: format!(
                     "assumed {} on every hit: this log names no buff sources",
@@ -559,11 +536,10 @@ impl Lab {
         }
         for &k in &mine {
             if !unnamed || !kit[k].always {
-                p.report(&kit, k, &mut out.notes);
+                p.report(&kit, k, notes);
             }
         }
-        out.kit = Some(p.at);
-        out
+        Some(p.at)
     }
 }
 
@@ -581,10 +557,12 @@ impl Analysis {
     }
 }
 
+#[cfg(feature = "mindscapes")]
 fn moved_value(c: &PatchChange, value: f64) -> Option<f64> {
     let at = c.old.iter().position(|&o| abs(o - value) < 0.000000001).unwrap_or(c.old.len());
     if at < c.new.len() && at < c.old.len() { Some(c.new[at]) } else { None }
 }
+#[cfg(feature = "mindscapes")]
 impl Lab {
     pub fn line_at_patch(&self, n: usize, level: &MsLevel, l: &Line) -> Option<f64> {
         let Some(plan) = &self.plan else {

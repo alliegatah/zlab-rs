@@ -107,9 +107,9 @@ pub struct Rebuilt {
     pub presence: Vec<f64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Rule {
-    pub caster: String,
+    pub caster: &'static str,
     pub window: f64,
     pub close: f64,
     pub unique: bool,
@@ -118,17 +118,19 @@ pub struct Rule {
     pub after_switch: f64,
 }
 
-pub fn rules() -> Vec<Rule> {
-    vec![
-        Rule { caster: "Astra Yao".to_string(), window: 1500.0, close: ASTRA_CLOSE, unique: true, any_field: true, aid_cooldown: 0.0, after_switch: 0.0 },
-        Rule { caster: "Velina".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: false, any_field: true, aid_cooldown: 0.0, after_switch: 0.0 },
-        Rule { caster: "Cissia".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: false, any_field: false, aid_cooldown: 0.0, after_switch: 0.0 },
-        Rule { caster: "Norma".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: false, any_field: false, aid_cooldown: 5000.0, after_switch: 0.0 },
-        Rule { caster: "Sunna".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: false, aid_cooldown: 0.0, after_switch: 700.0 },
-        Rule { caster: "Rina".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: true, aid_cooldown: 0.0, after_switch: 0.0 },
-        Rule { caster: "Nicole".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: false, aid_cooldown: 0.0, after_switch: 0.0 },
-        Rule { caster: "Yuzuha".to_string(), window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: false, aid_cooldown: 0.0, after_switch: 0.0 },
-    ]
+const RULES: [Rule; 8] = [
+    Rule { caster: "Astra Yao", window: 1500.0, close: ASTRA_CLOSE, unique: true, any_field: true, aid_cooldown: 0.0, after_switch: 0.0 },
+    Rule { caster: "Velina", window: 500.0, close: PROMPT_CLOSE, unique: false, any_field: true, aid_cooldown: 0.0, after_switch: 0.0 },
+    Rule { caster: "Cissia", window: 500.0, close: PROMPT_CLOSE, unique: false, any_field: false, aid_cooldown: 0.0, after_switch: 0.0 },
+    Rule { caster: "Norma", window: 500.0, close: PROMPT_CLOSE, unique: false, any_field: false, aid_cooldown: 5000.0, after_switch: 0.0 },
+    Rule { caster: "Sunna", window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: false, aid_cooldown: 0.0, after_switch: 700.0 },
+    Rule { caster: "Rina", window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: true, aid_cooldown: 0.0, after_switch: 0.0 },
+    Rule { caster: "Nicole", window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: false, aid_cooldown: 0.0, after_switch: 0.0 },
+    Rule { caster: "Yuzuha", window: 500.0, close: PROMPT_CLOSE, unique: true, any_field: false, aid_cooldown: 0.0, after_switch: 0.0 },
+];
+
+pub fn rules() -> &'static [Rule] {
+    &RULES
 }
 #[derive(Clone, Copy)]
 pub struct Opening {
@@ -272,7 +274,7 @@ pub fn rebuilt_prompts(hits: &[Hit], info: &[HitInfo], cast: &Cast) -> Vec<Rebui
     let list = rules();
     for n in 0..list.len() {
         let rule = &list[n];
-        let Some(caster) = cast.find(&rule.caster) else {
+        let Some(caster) = cast.find(rule.caster) else {
             continue;
         };
         let mut times: Vec<f64> = Vec::new();
@@ -657,7 +659,7 @@ impl AidEntries {
                 }
             }
             f.out.inferred.sort_by(|a, b| up(a.t, b.t));
-            return f.out.clone();
+            return f.out;
         }
         let marks: Vec<Span>;
         if let Some(list) = &spends {
@@ -771,7 +773,7 @@ impl AidEntries {
             f.out.prompts = Some(live);
         }
         f.out.inferred.sort_by(|a, b| up(a.t, b.t));
-        f.out.clone()
+        f.out
     }
 }
 

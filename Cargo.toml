@@ -10,6 +10,36 @@ publish = false
 name = "loadout_lab"
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "lab"
+path = "src/main.rs"
+required-features = ["probes"]
+
+[[example]]
+name = "agree"
+required-features = ["standalone"]
+
+[[example]]
+name = "exhaust"
+required-features = ["standalone"]
+
+[[example]]
+name = "exhaust_subs"
+required-features = ["standalone"]
+
+[[example]]
+name = "speed"
+required-features = ["standalone"]
+
+[features]
+default = ["full"]
+full = ["mindscapes", "da", "standalone", "probes"]
+mindscapes = []
+da = []
+standalone = ["mindscapes"]
+probes = ["mindscapes", "da", "standalone"]
+site = []
+
 [dependencies]
 indexmap = "2"
 serde = { version = "1", features = ["derive"] }

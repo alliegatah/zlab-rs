@@ -523,6 +523,7 @@ impl Lab {
             }
         }
         let crit = level.crit.as_ref().unwrap_or(&s.crit);
+        #[cfg(feature = "mindscapes")]
         let keep = keep || !level.changes.is_empty();
         if keep {
             strike_hits::<true>(s, crit, d, &work.atk, &work.kit, p.crit_overflow, &mut work.out, &mut work.kept);
@@ -534,6 +535,7 @@ impl Lab {
         } else {
             strike_hits::<false>(s, crit, d, &work.atk, &work.kit, p.crit_overflow, &mut work.out, &mut work.kept);
         }
+        #[cfg(feature = "mindscapes")]
         for (i, c) in &level.changes {
             let i = *i;
             let h = &self.a.report.rows[self.a.actors[n].hits[i]];
@@ -562,7 +564,11 @@ impl Seat {
 impl Work {
     pub fn new(n: usize) -> Work {
         let z = || lane(n, 0.0);
-        Work { d: Columns::zero(n), live: [z(), z(), z()], atk: z(), kit: z(), reads: Vec::new(), out: z(), kept: (0..10).map(|_| z()).collect() }
+        #[cfg(feature = "mindscapes")]
+        let kept = (0..10).map(|_| z()).collect();
+        #[cfg(not(feature = "mindscapes"))]
+        let kept = Vec::new();
+        Work { d: Columns::zero(n), live: [z(), z(), z()], atk: z(), kit: z(), reads: Vec::new(), out: z(), kept }
     }
 }
 

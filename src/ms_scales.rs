@@ -102,9 +102,6 @@ impl Scales {
     }
 }
 
-pub fn note_of(source: &str, why: &str) -> Note {
-    Note { source: source.to_string(), why: why.to_string(), text: String::new(), line: String::new() }
-}
 #[derive(Clone)]
 pub struct BurnRun {
     pub target: String,
@@ -319,10 +316,10 @@ impl Scales {
     pub fn burn_notes(&self, source: &str, s: f64) -> Vec<Note> {
         let mut out: Vec<Note> = Vec::new();
         if self.no_mv > 0 {
-            out.push(note_of(source, &format!("{} Vortex hits of this Burn log no MV (base_damage / atk): not priced", self.no_mv)));
+            out.push(note(source, &format!("{} Vortex hits of this Burn log no MV (base_damage / atk): not priced", self.no_mv)));
         }
         if self.run_out > 0 {
-            out.push(note_of(
+            out.push(note(
                 source,
                 &format!(
                     "{} Vortex hits consumed a Burn with under {} s left: below this Mindscape it would have run out first (priced at no time left)",
@@ -332,16 +329,16 @@ impl Scales {
             ));
         }
         if self.ambiguous > 0 {
-            out.push(note_of(
+            out.push(note(
                 source,
                 &format!("{} Vortex hits: another Agent's hits also built the Burn (priced as the holder's, its main builder)", self.ambiguous),
             ));
         }
         if self.disorders > 0 {
-            out.push(note_of(source, &format!("{} Disorders of this Burn read its remaining time too: not priced", self.disorders)));
+            out.push(note(source, &format!("{} Disorders of this Burn read its remaining time too: not priced", self.disorders)));
         }
         if !self.refused.is_empty() {
-            out.push(note_of(source, &format!("going down, not priced: {}", self.refused)));
+            out.push(note(source, &format!("going down, not priced: {}", self.refused)));
         }
         out
     }
@@ -429,10 +426,10 @@ impl Scales {
     pub fn abloom_notes(&self, source: &str, what: &str) -> Vec<Note> {
         let mut out: Vec<Note> = Vec::new();
         if self.assumed > 0 {
-            out.push(note_of(source, &format!("{} {what}: their logged ratio is not read from the log (no live AP or MV, or another Anomaly): taken as the run's Mindscape's (an estimate)", self.assumed)));
+            out.push(note(source, &format!("{} {what}: their logged ratio is not read from the log (no live AP or MV, or another Anomaly): taken as the run's Mindscape's (an estimate)", self.assumed)));
         }
         if self.already > 0 {
-            out.push(note_of(source, &format!("{} {what} already log the ratio being priced: left as logged", self.already)));
+            out.push(note(source, &format!("{} {what} already log the ratio being priced: left as logged", self.already)));
         }
         out
     }
@@ -815,22 +812,22 @@ impl Scales {
     pub fn added_notes(&self, source: &str, notes: bool) -> Vec<Note> {
         let mut out: Vec<Note> = Vec::new();
         if self.no_base > 0 {
-            out.push(note_of(source, &format!("{} hits it reaches log no base_damage: not priced", self.no_base)));
+            out.push(note(source, &format!("{} hits it reaches log no base_damage: not priced", self.no_base)));
         }
         if self.unplaced > 0 {
-            out.push(note_of(source, &format!("{} hits of its skills log no client_name, so which of them it reaches is not read: not priced", self.unplaced)));
+            out.push(note(source, &format!("{} hits of its skills log no client_name, so which of them it reaches is not read: not priced", self.unplaced)));
         }
         if !notes {
             return out;
         }
         if !self.guessed.is_empty() && self.priced > 0 {
-            out.push(note_of(source, &format!("which hits take it: {} (an estimate)", self.guessed)));
+            out.push(note(source, &format!("which hits take it: {} (an estimate)", self.guessed)));
         }
         if self.estimated > 0 {
-            out.push(note_of(source, &format!("{} hits: its term is not read from the hit (no damage_mv_pct, or another flat term in the base), priced at factor x the hit's stat (an estimate)", self.estimated)));
+            out.push(note(source, &format!("{} hits: its term is not read from the hit (no damage_mv_pct, or another flat term in the base), priced at factor x the hit's stat (an estimate)", self.estimated)));
         }
         if self.already > 0 {
-            out.push(note_of(source, &format!("{} hits already log it as priced: left as logged", self.already)));
+            out.push(note(source, &format!("{} hits already log it as priced: left as logged", self.already)));
         }
         out
     }
@@ -1398,13 +1395,13 @@ impl Scales {
     pub fn space_notes(&self, source: &str) -> Vec<Note> {
         let mut out: Vec<Note> = Vec::new();
         if self.no_open > 0 {
-            out.push(note_of(
+            out.push(note(
                 source,
                 &format!("{} Verdict hits at the cap: this log has no Veil table, so what each Veil read when it opened is not read: not priced", self.no_open),
             ));
         }
         if self.no_take > 0 {
-            out.push(note_of(
+            out.push(note(
                 source,
                 &format!("{} Verdict hits at the cap: this log's enemy stats do not show the Stun DMG ratio at the Veil's open: not priced", self.no_take),
             ));
@@ -1570,7 +1567,7 @@ impl Scales {
         let mut out: Vec<Note> = Vec::new();
         let what = l.a.stun.name.as_str();
         if self.no_factor > 0 {
-            out.push(note_of(
+            out.push(note(
                 source,
                 &format!(
                     "{} hits it covers log no Stun multiplier (stun_multiplier{}): not priced",
@@ -1580,33 +1577,33 @@ impl Scales {
             ));
         }
         if self.no_stacks > 0 {
-            out.push(note_of(source, &format!("{} hits: this log names no target sources, so the {what} stack count is not read: not priced", self.no_stacks)));
+            out.push(note(source, &format!("{} hits: this log names no target sources, so the {what} stack count is not read: not priced", self.no_stacks)));
         }
         if self.no_window > 0 {
-            out.push(note_of(source, &format!("{} hits: this log cannot read when the target carries {what}: not priced", self.no_window)));
+            out.push(note(source, &format!("{} hits: this log cannot read when the target carries {what}: not priced", self.no_window)));
         }
         if self.shared > 0 {
-            out.push(note_of(
+            out.push(note(
                 source,
                 &format!("{} hits: this log names no target sources and a teammate's kit uses the same name ({}): not priced", self.shared, l.a.stun.debuff),
             ));
         }
         if self.odd > 0 {
-            out.push(note_of(source, &format!("{} hits log {what} at an amount that is not a whole number of stacks: not priced", self.odd)));
+            out.push(note(source, &format!("{} hits log {what} at an amount that is not a whole number of stacks: not priced", self.odd)));
         }
         if self.empty_window
             && let Some(w) = &l.a.window
         {
-            out.push(note_of(source, &format!("no hit names {} in enemy_debuffs: its window is not read", w.debuff)));
+            out.push(note(source, &format!("no hit names {} in enemy_debuffs: its window is not read", w.debuff)));
         }
         if !notes {
             return out;
         }
         if self.already > 0 {
-            out.push(note_of(source, &format!("{} hits already log {what} at the value being priced: left as logged", self.already)));
+            out.push(note(source, &format!("{} hits already log {what} at the value being priced: left as logged", self.already)));
         }
         if self.estimated > 0 {
-            out.push(note_of(source, &format!("{} hits priced on the line's window, not on {what} named on the hit (an estimate)", self.estimated)));
+            out.push(note(source, &format!("{} hits priced on the line's window, not on {what} named on the hit (an estimate)", self.estimated)));
         }
         out
     }
@@ -1718,7 +1715,7 @@ impl Lab {
                     l,
                     true,
                 ) {
-                    out.unread.push(note_of(&u.source, &format!("her Verdict hits: {}", u.why)));
+                    out.unread.push(note(&u.source, &format!("her Verdict hits: {}", u.why)));
                 }
             }
         }
@@ -1741,13 +1738,13 @@ impl Lab {
         }
         let source = format!("{}: Verdict", a.cast.names[a.actors[target].who]);
         if no_open > 0 {
-            out.unread.push(note_of(
+            out.unread.push(note(
                 &source,
                 &format!("{no_open} Verdict hits: this log has no Veil table, so a teammate's Stun DMG line at each Veil's open is not read: not priced"),
             ));
         }
         if no_take > 0 {
-            out.unread.push(note_of(&source, &format!("{no_take} Verdict hits: this log's enemy stats do not show the Stun DMG ratio at the Veil's open: a teammate's Stun DMG line is not priced on them")));
+            out.unread.push(note(&source, &format!("{no_take} Verdict hits: this log's enemy stats do not show the Stun DMG ratio at the Veil's open: a teammate's Stun DMG line is not priced on them")));
         }
         Some(out)
     }

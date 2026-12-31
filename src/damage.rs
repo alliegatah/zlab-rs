@@ -2,8 +2,6 @@ use crate::*;
 
 pub const LEVEL_COEFF: f64 = 794.0;
 
-pub const DEFAULT_FLAT_PEN: f64 = 2.0;
-
 pub const DEFAULT_ENEMY_DEF: f64 = 952.8;
 
 pub const DEFAULT_STUN_MULT: f64 = 1.5;
@@ -38,26 +36,24 @@ pub fn kv(text: &str, key: &str) -> Option<f64> {
 }
 pub fn terms_of(text: &str) -> Vec<Term> {
     let mut out: Vec<Term> = Vec::new();
-    for group in text.split(";") {
-        let eq = group.find("=").unwrap_or(group.len());
-        if eq == group.len() {
+    for group in text.split(';') {
+        let Some((head, listed)) = group.split_once('=') else {
             continue;
-        }
-        let head = group[0..eq].trim();
-        let stat = head[0..first_space(head)].to_string();
+        };
+        let head = head.trim();
+        let stat = &head[..first_space(head)];
         if stat.is_empty() {
             continue;
         }
-        let listed = group[eq + 1..group.len()].to_string();
-        for part in listed.split("+") {
+        for part in listed.split('+') {
             let p = part.trim();
             let at = last_space(p);
-            if at == p.len() || !is_number(&p[at + 1..p.len()]) {
+            if at == p.len() || !is_number(&p[at + 1..]) {
                 continue;
             }
-            let value = parse_number(&p[at + 1..p.len()]).unwrap_or(f64::NAN);
+            let value = parse_number(&p[at + 1..]).unwrap_or(f64::NAN);
             if !value.is_nan() {
-                out.push(Term { stat: stat.clone(), name: p[0..at].trim().to_string(), value });
+                out.push(Term { stat: stat.to_string(), name: p[..at].trim().to_string(), value });
             }
         }
     }
@@ -98,14 +94,19 @@ impl Hit {
         if !self.is_anomaly {
             return false;
         }
-        match self.category.to_lowercase().as_str() {
-            "disorder" => false,
-            "abloom" | "luminize" | "vortex" => true,
-            _ => {
-                let s = format!("{} {}", self.tags, self.ability).to_lowercase();
-                s.contains("extraelementabnormal") || s.contains("triggerbuffattack") || s.contains("abloom") || s.contains("luminize")
+        if self.category.eq_ignore_ascii_case("disorder") {
+            return false;
+        }
+        if self.category.eq_ignore_ascii_case("abloom") || self.category.eq_ignore_ascii_case("luminize") || self.category.eq_ignore_ascii_case("vortex") {
+            return true;
+        }
+        let has = |hay: &str, needle: &[u8]| hay.as_bytes().windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle));
+        for hay in [self.tags.as_str(), self.ability.as_str()] {
+            if has(hay, b"extraelementabnormal") || has(hay, b"triggerbuffattack") || has(hay, b"abloom") || has(hay, b"luminize") {
+                return true;
             }
         }
+        false
     }
 
     pub fn has_skill_type(&self, kind: &str) -> bool {
@@ -151,10 +152,9 @@ impl Hit {
 }
 
 fn is_wood_attack(name: &str) -> bool {
-    if !name.starts_with("Wood Attack") {
+    let Some(rest) = name.strip_prefix("Wood Attack") else {
         return false;
-    }
-    let rest = name[11..name.len()].to_string();
+    };
     if rest == " Branch 02 #02" {
         return true;
     }

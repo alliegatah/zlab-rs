@@ -776,7 +776,7 @@ impl Lab {
         }
         out.changes = new.at.clone();
         if out.block.estimate {
-            out.unread.push(note_of(
+            out.unread.push(note(
                 &format!("{name}: M{from} -> M{to}"),
                 if to < from {
                     "a Mindscape line this log does not name was replayed off (an estimate)"
@@ -786,7 +786,7 @@ impl Lab {
             ));
         }
         for u in &out.block.unpriced {
-            out.unread.push(note_of(&format!("{name}: M{} {}", u.m, u.id), &u.why));
+            out.unread.push(note(&format!("{name}: M{} {}", u.m, u.id), &u.why));
         }
         out
     }

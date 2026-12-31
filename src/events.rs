@@ -2,8 +2,6 @@ use crate::*;
 
 pub const USE_GAP: f64 = 1000.0;
 
-pub const REFRINGE_GAIN: f64 = 100.0;
-
 #[derive(Clone)]
 pub struct CastRow {
     pub t: f64,

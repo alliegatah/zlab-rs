@@ -25,11 +25,11 @@ impl Choice {
             crit_overflow: number(n, "critOverflow"),
             ..Default::default()
         };
-        for i in 0..3 {
-            if let Some(v) = n.get(&format!("slot{}", i + 4))
+        for (i, key) in ["slot4", "slot5", "slot6"].into_iter().enumerate() {
+            if let Some(v) = n.get(key)
                 && let Some(s) = v.as_str()
             {
-                c.mains[i] = Some(s.clone());
+                c.mains[i] = Some(MainStat::parse(&s));
             }
         }
         if n.get("emptySlots").is_some() {

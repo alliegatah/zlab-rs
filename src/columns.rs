@@ -88,6 +88,24 @@ impl Columns {
         }
     }
 
+    pub fn max_with(&mut self, other: &Columns) {
+        for k in 0..BUCKETS {
+            if other.uses(k) {
+                for (to, x) in self.of_mut(k).iter_mut().zip(other.of(k)) {
+                    *to = to.max(*x);
+                }
+            }
+        }
+    }
+
+    pub fn add_columns(&mut self, other: &Columns) {
+        for k in 0..BUCKETS {
+            if other.uses(k) {
+                add_to(self.of_mut(k), other.of(k));
+            }
+        }
+    }
+
     pub fn sparse(&self) -> Sparse {
         Sparse { list: (0..BUCKETS).filter(|&k| self.uses(k) && self.of(k).iter().any(|&v| v != 0.0)).map(|k| (k, self.of(k).to_vec())).collect() }
     }

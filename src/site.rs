@@ -90,7 +90,7 @@ impl Build {
                 potential: None,
                 four: 0,
                 twos: Vec::new(),
-                mains: Vec::new(),
+                mains: [MainStat::None; 3],
                 subs: Substats::default(),
                 empty: Vec::new(),
             },
@@ -103,7 +103,7 @@ impl Build {
             potential: c.potential.map(|p| p as f64),
             four: c.four.unwrap_or(0),
             twos: c.twos.iter().map(|t| t.unwrap_or(0)).collect(),
-            mains: c.mains.into_iter().map(|m| m.unwrap_or_default()).collect(),
+            mains: c.mains.map(|m| m.unwrap_or(MainStat::None)),
             subs: c.subs.unwrap_or_default(),
             empty: Vec::new(),
         }
@@ -164,8 +164,7 @@ pub struct SiteFound {
 impl SiteFound {
     fn of(f: Found) -> SiteFound {
         let c = f.choice;
-        let mut mains = c.mains.into_iter().map(|m| m.unwrap_or_default());
-        let mut slot = || mains.next().unwrap_or_default();
+        let slot = |k: usize| c.mains[k].map_or("", MainStat::as_str).to_string();
         SiteFound {
             choice: SiteChoice {
                 engine_id: c.engine.unwrap_or(0),
@@ -174,9 +173,9 @@ impl SiteFound {
                 disc2: c.twos[0].unwrap_or(0),
                 disc2b: c.twos[1].unwrap_or(0),
                 disc2c: c.twos[2].unwrap_or(0),
-                slot4: slot(),
-                slot5: slot(),
-                slot6: slot(),
+                slot4: slot(0),
+                slot5: slot(1),
+                slot6: slot(2),
                 substats: c.subs.unwrap_or_default().rolls(),
             },
             total: f.total,
@@ -190,11 +189,6 @@ impl Lab {
     pub fn choices_of(&self, team: Option<Node<'_>>) -> Vec<Option<Choice>> {
         let read = |m: &Actor| Some(Choice::read(team?.get(&self.a.cast.names[m.who])?, &m.build));
         self.a.actors.iter().map(read).collect()
-    }
-
-    pub fn answer(&self, ask: Node<'_>) -> String {
-        let mut cache = SessionCache::new(self);
-        self.answer_with(ask, &mut cache)
     }
 
     pub fn answer_with(&self, ask: Node<'_>, cache: &mut SessionCache) -> String {

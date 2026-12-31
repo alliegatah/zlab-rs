@@ -28,7 +28,7 @@ fn main() {
     let Ok(registry) = Registry::load("data") else { panic!("data") };
     let engines: Vec<(usize, Class)> = registry.engines.values().map(|e| (e.id, e.class)).collect();
     let discs: Vec<usize> = registry.discs.keys().copied().chain([0]).collect();
-    let mains: Vec<String> = registry.mainstats.keys().cloned().collect();
+    let mains: Vec<MainStat> = read("data/da_stat_bases.json").root().get("mainstats").unwrap().fields().map(|f| MainStat::parse(&f.key())).collect();
     let Ok(a) = Analysis::build(&registry, log.root(), loadout.root()) else { panic!("log") };
     let mut lab = Lab::open(a, registry);
     if let Some(p) = args.get(3) {

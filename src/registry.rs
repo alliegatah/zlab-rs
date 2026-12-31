@@ -120,8 +120,8 @@ pub struct Registry {
     pub agents: Map<usize, AgentBase>,
     pub engines: Map<usize, Engine>,
     pub discs: Map<usize, Disc>,
-    pub mainstats: Map<String, Bonus>,
-    pub rolls: Map<String, f64>,
+    pub main_table: [Option<Bonus>; MainStat::COUNT],
+    pub roll_values: [f64; 10],
     pub slot_hp: f64,
     pub slot_atk: f64,
     pub slot_def: f64,
@@ -133,11 +133,14 @@ pub struct Registry {
     pub kits: Map<usize, Kit>,
     pub kit_ids: Vec<usize>,
     pub late_potential: Map<usize, bool>,
+    #[cfg(feature = "mindscapes")]
     pub mindscapes: Map<usize, Mindscapes>,
+    #[cfg(feature = "mindscapes")]
     pub no_line: Vec<MsLine>,
     pub played: Option<(usize, usize, usize)>,
     pub patches: Patches,
     pub raw_gear: Map<(usize, usize), Vec<Vec<RawLine>>>,
+    #[cfg(feature = "standalone")]
     pub catalog: Catalog,
 }
 
@@ -159,8 +162,8 @@ impl Registry {
             agents: Map::default(),
             engines: Map::default(),
             discs: Map::default(),
-            mainstats: Map::default(),
-            rolls: Map::default(),
+            main_table: std::array::from_fn(|_| None),
+            roll_values: [0.0; 10],
             slot_hp: 0.0,
             slot_atk: 0.0,
             slot_def: 0.0,
@@ -171,12 +174,15 @@ impl Registry {
             stun_hits: Map::default(),
             kits: Map::default(),
             late_potential: Map::default(),
+            #[cfg(feature = "mindscapes")]
             mindscapes: Map::default(),
             raw_gear: Map::default(),
             kit_ids: Vec::new(),
+            #[cfg(feature = "mindscapes")]
             no_line: Vec::new(),
             played: None,
             patches: Patches::default(),
+            #[cfg(feature = "standalone")]
             catalog: Catalog::default(),
         }
     }
@@ -201,11 +207,16 @@ impl Registry {
             }
             "effect-registry" => {
                 self.add_resources(doc.root());
-                self.catalog = Catalog::read(doc.root());
+                #[cfg(feature = "standalone")]
+                {
+                    self.catalog = Catalog::read(doc.root());
+                }
             }
+            #[cfg(feature = "mindscapes")]
             "mindscape-effects" => {
                 let none = Doc::parse("{}".as_bytes())?;
                 self.add_mindscapes(doc.root(), none.root());
+                #[cfg(feature = "standalone")]
                 self.fill_catalog();
             }
             "potential-unlocks" => {
@@ -256,13 +267,22 @@ impl Registry {
         if let Some(m) = root.get("mainstats") {
             let it = m.fields();
             for f in it {
-                self.mainstats.insert(f.key(), Bonus::from_json(f.value));
+                let key = f.key();
+                let bonus = Bonus::from_json(f.value);
+                let ms = MainStat::parse(&key);
+                if ms != MainStat::None {
+                    self.main_table[ms as usize] = Some(bonus);
+                }
             }
         }
         if let Some(m) = root.get("rolls") {
             let it = m.fields();
             for f in it {
-                self.rolls.insert(f.key(), f.value.as_f64().unwrap_or(0.0));
+                let key = f.key();
+                let val = f.value.as_f64().unwrap_or(0.0);
+                if let Some(k) = SUB_KEYS.iter().position(|&s| s == key) {
+                    self.roll_values[k] = val;
+                }
             }
         }
         if let Some(m) = root.get("exEnergyCosts") {
@@ -381,6 +401,7 @@ impl Registry {
         }
     }
 
+    #[cfg(feature = "mindscapes")]
     fn add_mindscapes(&mut self, root: Node<'_>, none: Node<'_>) {
         let Some(list) = root.get("agents") else {
             return;

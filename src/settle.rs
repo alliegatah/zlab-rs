@@ -9,8 +9,10 @@ pub struct Level {
     pub same: bool,
     pub kit: SelfKit,
     pub plan: KitPlan,
+    #[cfg(feature = "mindscapes")]
     pub ms: MsOwn,
     pub at: Sparse,
+    #[cfg(feature = "mindscapes")]
     pub changes: Vec<(usize, HitChange)>,
     pub crit: Option<CritLanes>,
     pub scars: Option<Scars>,
@@ -117,6 +119,7 @@ struct KitOp {
 
 #[derive(Clone, Default)]
 pub struct KitPlan {
+    #[cfg(feature = "mindscapes")]
     pub ups: Vec<Option<KitUp>>,
     pub flats: Vec<FlatHit>,
     pub init: Vec<(usize, f64)>,
@@ -125,6 +128,7 @@ pub struct KitPlan {
     ops: Vec<KitOp>,
     combat: [Vec<f64>; 3],
     stacks: Vec<usize>,
+    #[cfg(feature = "mindscapes")]
     levelled: bool,
     windy: Vec<(usize, f64)>,
     linked: Vec<usize>,
@@ -209,6 +213,7 @@ impl Lab {
         let hits = me.hits.as_slice();
         let count = hits.len();
         let mut out = KitPlan {
+            #[cfg(feature = "mindscapes")]
             ups: kit.pairs.iter().map(|p| if p.old.is_none() && !p.e.always { self.kit_up(n, &p.e) } else { None }).collect(),
             combat: std::array::from_fn(|_| lane(count, 1.0)),
             stacks: (0..kit.pairs.len())
@@ -217,6 +222,7 @@ impl Lab {
                     p.e.output == "critStacks" && p.old.is_some() && p.new.is_some() && p.e.crit_stat.is_some()
                 })
                 .collect(),
+            #[cfg(feature = "mindscapes")]
             levelled: kit.pairs.iter().any(|p| p.e.output == "baseFlat" && p.new.as_ref().is_some_and(|e| e.by_mindscape)),
             windy: (0..count).filter(|&i| rows[hits[i]].takes_windswept()).map(|i| (i, rows[hits[i]].windswept_taken_mult.unwrap_or(1.0))).collect(),
             linked: (0..count).filter(|&i| b.links[i].is_some()).collect(),
@@ -350,17 +356,24 @@ impl Lab {
                         Some(l) if e.always && abs(l) < 0.000000001 => (1.0, -fo),
                         _ => continue,
                     }
-                } else if let Some(u) = &out.ups[k]
-                    && u.unread.is_empty()
-                {
-                    if !u.on[i] {
+                } else {
+                    #[cfg(feature = "mindscapes")]
+                    let up = out.ups[k].as_ref().filter(|u| u.unread.is_empty());
+                    #[cfg(not(feature = "mindscapes"))]
+                    let up: Option<&()> = None;
+                    if let Some(u) = up {
+                        #[cfg(feature = "mindscapes")]
+                        if !u.on[i] {
+                            continue;
+                        }
+                        #[cfg(not(feature = "mindscapes"))]
+                        let _ = u;
+                        (1.0, -fo)
+                    } else if !e.named_only && (e.always || kit.assumed[k]) {
+                        (1.0, -fo)
+                    } else {
                         continue;
                     }
-                    (1.0, -fo)
-                } else if !e.named_only && (e.always || kit.assumed[k]) {
-                    (1.0, -fo)
-                } else {
-                    continue;
                 };
                 let bucket = bucket_on(raw, h);
                 op.pours.set(count, i, bucket, slope, start);
@@ -392,6 +405,7 @@ impl Lab {
         let me = &self.a.actors[n];
         let from = me.build.mindscape;
         let rows = self.a.report.rows.as_slice();
+        #[cfg(feature = "mindscapes")]
         let ms = self.mindscape_own(n, to);
         let mut scar_hits: Vec<&Hit> = Vec::new();
         if !self.base[n].strike.scars.is_empty() {
@@ -402,16 +416,26 @@ impl Lab {
                 }
             }
         }
+        #[cfg(feature = "mindscapes")]
+        let (at, changes, crit) = (
+            ms.at.as_ref().map_or_else(Sparse::default, |x| Sparse::of_rows(x)),
+            ms.changes.iter().enumerate().filter(|(_, c)| c.drop || c.copies > 0 || !c.riders.is_empty()).map(|(i, c)| (i, c.clone())).collect(),
+            if ms.unforced.contains(&true) { Some(CritLanes::of(rows, &me.hits, me.class == Class::Armorer, &ms.unforced)) } else { None },
+        );
+        #[cfg(not(feature = "mindscapes"))]
+        let (at, crit) = (Sparse::default(), None);
         Level {
             from,
             to,
             same,
             plan: self.kit_plan(n, &kit),
             kit,
-            at: ms.at.as_ref().map_or_else(Sparse::default, |x| Sparse::of_rows(x)),
-            changes: ms.changes.iter().enumerate().filter(|(_, c)| c.drop || c.copies > 0 || !c.riders.is_empty()).map(|(i, c)| (i, c.clone())).collect(),
-            crit: if ms.unforced.contains(&true) { Some(CritLanes::of(rows, &me.hits, me.class == Class::Armorer, &ms.unforced)) } else { None },
+            at,
+            #[cfg(feature = "mindscapes")]
+            changes,
+            crit,
             scars: Scars::of(&scar_hits, &self.a.report.game_version, from, to),
+            #[cfg(feature = "mindscapes")]
             ms,
         }
     }
@@ -435,10 +459,13 @@ impl Lab {
         let level = m.level.clone();
         let plan = &level.plan;
         let count = m.d.n;
+        #[cfg(feature = "mindscapes")]
         match &level.ms.ratios {
             Some(x) => m.ratios[..count].copy_from_slice(x),
             None => m.ratios.fill(1.0),
         }
+        #[cfg(not(feature = "mindscapes"))]
+        m.ratios.fill(1.0);
         if m.d.uses(LN_SCALE) {
             for i in 0..count {
                 let ln = m.d.get(i, LN_SCALE);
@@ -515,6 +542,7 @@ impl Lab {
                 }
             }
         }
+        #[cfg(feature = "mindscapes")]
         if plan.levelled
             && let Some(x) = &level.ms.ratios
         {

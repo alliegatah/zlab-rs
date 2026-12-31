@@ -3,6 +3,7 @@ use crate::*;
 pub type Rolls = [f64; 10];
 
 pub const SUB_NAMES: [&str; 10] = ["CRIT Rate", "CRIT DMG", "ATK%", "AP", "HP%", "DEF%", "ATK", "HP", "DEF", "PEN"];
+pub const SUB_KEYS: [&str; 10] = ["crit_rate", "crit_dmg", "atk_pct", "ap", "hp_pct", "def_pct", "flat_atk", "flat_hp", "flat_def", "flat_pen"];
 const SHARED: usize = 6;
 const BASE: f64 = 2.0;
 const MOST: f64 = 12.0;
@@ -10,6 +11,147 @@ const BUDGET: f64 = 28.0;
 const FLAT_EXEMPT: f64 = 6.0;
 const PAIR_EXEMPT: f64 = 24.0;
 const PARTNERS: usize = 2;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum MainStat {
+    #[default]
+    None = 0,
+    CritRate,
+    CritDmg,
+    AtkPct,
+    HpPct,
+    DefPct,
+    PenRatio,
+    DmgPct,
+    PhysicalDmg,
+    FireDmg,
+    IceDmg,
+    FrostDmg,
+    ElectricDmg,
+    EtherDmg,
+    WindDmg,
+    Ap,
+    AnomalyProficiency,
+    Am,
+    AnomalyMastery,
+    Impact,
+    Er,
+    EnergyRegen,
+}
+
+impl MainStat {
+    pub const COUNT: usize = 22;
+
+    pub fn parse(s: &str) -> MainStat {
+        match s.trim() {
+            "CRIT Rate" => MainStat::CritRate,
+            "CRIT DMG" => MainStat::CritDmg,
+            "ATK%" => MainStat::AtkPct,
+            "HP%" => MainStat::HpPct,
+            "DEF%" => MainStat::DefPct,
+            "PEN Ratio" => MainStat::PenRatio,
+            "DMG%" => MainStat::DmgPct,
+            "Physical DMG%" => MainStat::PhysicalDmg,
+            "Fire DMG%" => MainStat::FireDmg,
+            "Ice DMG%" => MainStat::IceDmg,
+            "Frost DMG%" => MainStat::FrostDmg,
+            "Electric DMG%" => MainStat::ElectricDmg,
+            "Ether DMG%" => MainStat::EtherDmg,
+            "Wind DMG%" => MainStat::WindDmg,
+            "AP" => MainStat::Ap,
+            "Anomaly Proficiency" => MainStat::AnomalyProficiency,
+            "AM" => MainStat::Am,
+            "Anomaly Mastery" => MainStat::AnomalyMastery,
+            "Impact" => MainStat::Impact,
+            "ER" => MainStat::Er,
+            "Energy Regen" => MainStat::EnergyRegen,
+            _ => MainStat::None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MainStat::None => "",
+            MainStat::CritRate => "CRIT Rate",
+            MainStat::CritDmg => "CRIT DMG",
+            MainStat::AtkPct => "ATK%",
+            MainStat::HpPct => "HP%",
+            MainStat::DefPct => "DEF%",
+            MainStat::PenRatio => "PEN Ratio",
+            MainStat::DmgPct => "DMG%",
+            MainStat::PhysicalDmg => "Physical DMG%",
+            MainStat::FireDmg => "Fire DMG%",
+            MainStat::IceDmg => "Ice DMG%",
+            MainStat::FrostDmg => "Frost DMG%",
+            MainStat::ElectricDmg => "Electric DMG%",
+            MainStat::EtherDmg => "Ether DMG%",
+            MainStat::WindDmg => "Wind DMG%",
+            MainStat::Ap => "AP",
+            MainStat::AnomalyProficiency => "Anomaly Proficiency",
+            MainStat::Am => "AM",
+            MainStat::AnomalyMastery => "Anomaly Mastery",
+            MainStat::Impact => "Impact",
+            MainStat::Er => "ER",
+            MainStat::EnergyRegen => "Energy Regen",
+        }
+    }
+
+    pub fn canon(self) -> MainStat {
+        match self {
+            MainStat::EnergyRegen => MainStat::Er,
+            MainStat::AnomalyMastery => MainStat::Am,
+            MainStat::AnomalyProficiency => MainStat::Ap,
+            MainStat::PhysicalDmg
+            | MainStat::FireDmg
+            | MainStat::IceDmg
+            | MainStat::FrostDmg
+            | MainStat::ElectricDmg
+            | MainStat::EtherDmg
+            | MainStat::WindDmg => MainStat::DmgPct,
+            other => other,
+        }
+    }
+
+    pub fn is_timeline(self) -> bool {
+        matches!(self.canon(), MainStat::Er | MainStat::Am | MainStat::Impact)
+    }
+
+    pub fn sub_index(self) -> Option<usize> {
+        match self.canon() {
+            MainStat::CritRate => Some(0),
+            MainStat::CritDmg => Some(1),
+            MainStat::AtkPct => Some(2),
+            MainStat::Ap => Some(3),
+            MainStat::HpPct => Some(4),
+            MainStat::DefPct => Some(5),
+            _ => None,
+        }
+    }
+
+    pub fn of_key(key: usize) -> MainStat {
+        match key {
+            20103 => MainStat::CritRate,
+            21103 => MainStat::CritDmg,
+            12102 => MainStat::AtkPct,
+            31203 => MainStat::Ap,
+            11102 => MainStat::HpPct,
+            13102 => MainStat::DefPct,
+            23103 => MainStat::PenRatio,
+            12202 => MainStat::Impact,
+            30502 => MainStat::Er,
+            31402 => MainStat::Am,
+            31503 | 31603 | 31703 | 31803 | 31903 | 32303 => MainStat::DmgPct,
+            _ => MainStat::None,
+        }
+    }
+}
+
+pub const MAIN_OPTIONS: [&[MainStat]; 3] = [
+    &[MainStat::CritRate, MainStat::CritDmg, MainStat::AtkPct, MainStat::HpPct, MainStat::DefPct, MainStat::Ap],
+    &[MainStat::AtkPct, MainStat::HpPct, MainStat::DefPct, MainStat::PenRatio, MainStat::DmgPct],
+    &[MainStat::AtkPct, MainStat::HpPct, MainStat::DefPct],
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Subs {
@@ -29,25 +171,21 @@ impl Substats {
     }
 }
 
-pub fn canon_main(m: &str) -> &str {
-    match m.trim() {
-        "Energy Regen" => "ER",
-        "Anomaly Mastery" => "AM",
-        "Anomaly Proficiency" => "AP",
-        "Physical DMG%" | "Fire DMG%" | "Ice DMG%" | "Frost DMG%" | "Electric DMG%" | "Ether DMG%" | "Wind DMG%" => "DMG%",
-        other => other,
+fn same_mains(mains: &[Option<MainStat>; 3]) -> [f64; 10] {
+    let mut out = [0.0; 10];
+    for m in mains.iter().flatten() {
+        if let Some(k) = m.sub_index() {
+            out[k] += 1.0;
+        }
     }
-}
-
-fn same_mains(mains: &[Option<String>; 3]) -> [f64; 10] {
-    std::array::from_fn(|k| if k < SHARED { mains.iter().flatten().filter(|m| canon_main(m) == SUB_NAMES[k]).count() as f64 } else { 0.0 })
+    out
 }
 
 fn cap(mains: f64) -> f64 {
     (MOST - 2.0 * mains).max(0.0)
 }
 
-pub fn legal_rolls(x: &Rolls, mains: &[Option<String>; 3]) -> bool {
+pub fn legal_rolls(x: &Rolls, mains: &[Option<MainStat>; 3]) -> bool {
     let added = x.map(|v| (v - BASE).max(0.0));
     let same = same_mains(mains);
     let mut caps = same.map(cap);
@@ -81,11 +219,11 @@ impl SubRule {
         SubRule { base, pool: added.min(BUDGET) }
     }
 
-    pub fn plain(&self, mains: &[Option<String>; 3]) -> Room {
+    pub fn plain(&self, mains: &[Option<MainStat>; 3]) -> Room {
         Room { least: self.base, most: same_mains(mains).map(|m| BASE + cap(m)) }
     }
 
-    pub fn holds(&self, x: &Rolls, mains: &[Option<String>; 3]) -> bool {
+    pub fn holds(&self, x: &Rolls, mains: &[Option<MainStat>; 3]) -> bool {
         x.iter().zip(&self.base).all(|(v, b)| v >= b) && legal_rolls(x, mains)
     }
 
@@ -93,13 +231,13 @@ impl SubRule {
         &self.base
     }
 
-    fn raised(&self, mains: &[Option<String>; 3], k: usize) -> Room {
+    fn raised(&self, mains: &[Option<MainStat>; 3], k: usize) -> Room {
         let mut room = self.plain(mains);
         room.most[k] = BASE + cap(same_mains(mains)[k] - 1.0);
         room
     }
 
-    fn paired(&self, mains: &[Option<String>; 3], k: usize, other: usize) -> Room {
+    fn paired(&self, mains: &[Option<MainStat>; 3], k: usize, other: usize) -> Room {
         let mut room = self.raised(mains, k);
         for x in (0..SHARED).filter(|&x| x != k && x != other) {
             room.most[x] = BASE;
@@ -108,13 +246,13 @@ impl SubRule {
         room
     }
 
-    fn flat_heavy(&self, mains: &[Option<String>; 3], k: usize, flat: usize) -> Room {
+    fn flat_heavy(&self, mains: &[Option<MainStat>; 3], k: usize, flat: usize) -> Room {
         let mut room = self.raised(mains, k);
         room.least[flat] = BASE + FLAT_EXEMPT;
         room
     }
 
-    pub fn exempt(&self, mains: &[Option<String>; 3], full: &Rolls, worth: &[usize; 10]) -> Vec<Room> {
+    pub fn exempt(&self, mains: &[Option<MainStat>; 3], full: &Rolls, worth: &[usize; 10]) -> Vec<Room> {
         let plain = self.plain(mains);
         let same = same_mains(mains);
         let mut out = Vec::new();
@@ -126,7 +264,7 @@ impl SubRule {
         out
     }
 
-    pub fn room_of(&self, x: &Rolls, mains: &[Option<String>; 3]) -> Room {
+    pub fn room_of(&self, x: &Rolls, mains: &[Option<MainStat>; 3]) -> Room {
         let plain = self.plain(mains);
         let Some(k) = (0..10).find(|&k| x[k] > plain.most[k]) else {
             return plain;

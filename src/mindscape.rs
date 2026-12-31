@@ -199,7 +199,7 @@ pub fn bare_name(s: &str) -> String {
     while let Some(b) = last_brackets(&t) {
         t = t[0..b.0].trim_end().to_string();
     }
-    t.clone()
+    t
 }
 pub fn bare_names(s: &str) -> Vec<String> {
     s.split(" / ").filter(|&x| !bare_name(x).is_empty()).map(bare_name).collect::<Vec<_>>()

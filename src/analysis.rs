@@ -299,7 +299,7 @@ impl Analysis {
                 for &i in &hits {
                     info[i].actor = Some(actors.len());
                 }
-                let build = Build { refine: 1, mains: vec![String::new(); 3], ..Default::default() };
+                let build = Build { refine: 1, ..Default::default() };
                 actors.push(Actor { who, id: 0, element: Attr::Unset, class: Class::Bangboo, screen: None, build, hits, damage, start: None });
                 extra.push(None);
             }

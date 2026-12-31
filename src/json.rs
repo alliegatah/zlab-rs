@@ -277,12 +277,16 @@ impl<'a> Node<'a> {
         self.doc.parts[self.at as usize].len as usize
     }
 
+    fn parse_num<T: std::str::FromStr>(self) -> Option<T> {
+        (self.kind() == Kind::Number).then(|| self.doc.slice(self.at).parse().ok()).flatten()
+    }
+
     pub fn as_f64(self) -> Option<f64> {
-        if self.kind() == Kind::Number { self.doc.slice(self.at).parse().ok() } else { None }
+        self.parse_num()
     }
 
     pub fn as_usize(self) -> Option<usize> {
-        if self.kind() == Kind::Number { self.doc.slice(self.at).parse().ok() } else { None }
+        self.parse_num()
     }
 
     pub fn as_bool(self) -> Option<bool> {

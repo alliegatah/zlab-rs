@@ -252,15 +252,6 @@ pub struct DaLine {
     pub out_of_stun: bool,
 }
 
-pub fn id_text(n: Node<'_>, key: &str) -> String {
-    let Some(v) = n.get(key) else {
-        return String::new();
-    };
-    if let Some(s) = v.as_str() {
-        return s.clone();
-    }
-    if let Some(x) = v.as_f64() { plain(x) } else { String::new() }
-}
 fn each_of<T>(n: Node<'_>, key: &str, read: impl Fn(Node<'_>) -> T) -> Vec<T> {
     let mut out: Vec<T> = Vec::new();
     if let Some(list) = n.get(key)

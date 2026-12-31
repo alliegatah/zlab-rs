@@ -39,10 +39,16 @@ struct Rank {
     pairs: Vec<TeamPair>,
 }
 
+type GearKey = (usize, usize, usize, [usize; 3], bool, bool, Option<usize>, Option<usize>);
+
 struct Outfit {
     stamp: u64,
+    gear_key: GearKey,
+    gear_stamp: u64,
+    piece_shown: [f64; 4],
+    asks: bool,
     choice: Option<Choice>,
-    pieces: Vec<(Slot, Rc<Gear>)>,
+    pieces: Rc<[(Slot, Rc<Gear>)]>,
     fixed: Vec<Fixed>,
     inputs: SelfInputs,
     io: Inputs,
@@ -77,6 +83,7 @@ pub struct SessionCache {
     pieces: Map<(usize, Slot), Rc<Gear>>,
     parts: Map<(usize, usize, Slot), Rc<Part>>,
     ranks: Map<(usize, Option<usize>, Option<usize>), Rc<Rank>>,
+    #[cfg(feature = "mindscapes")]
     teams: Map<(usize, Vec<usize>), Rc<Part>>,
     units: Units,
     turns: Map<(u64, usize, usize), Option<Rc<(u64, Inverted)>>>,
@@ -88,8 +95,15 @@ pub struct SessionCache {
     extra: Vec<Sparse>,
     scratch_a: Vec<Columns>,
     scratch_b: Vec<Columns>,
+    base_cols: Vec<(Vec<u64>, Columns)>,
     scratch_vals: Vec<f64>,
     scratch_recipe: Vec<u64>,
+    scratch_base_key: Vec<u64>,
+    scratch_squads: Vec<(Slot, Rc<Part>, usize)>,
+    scratch_kits: Vec<Team>,
+    scratch_done: Vec<Slot>,
+    scratch_priced: Vec<usize>,
+    scratch_moved: Vec<bool>,
 }
 
 pub struct Session<'a> {
@@ -107,7 +121,7 @@ fn same_item(a: Slot, b: Slot) -> bool {
 
 fn slots_of(b: &Build, c: &Choice) -> Vec<Slot> {
     let mut out = vec![Slot::Engine { id: b.engine, refine: b.refine, replay: c.replay_engine }, Slot::Four { id: b.four, replay: c.replay_four }];
-    out.extend(b.sets().into_iter().map(Slot::Two));
+    out.extend(b.sets().map(Slot::Two));
     out
 }
 
@@ -133,6 +147,7 @@ impl SessionCache {
             pieces: Map::default(),
             parts: Map::default(),
             ranks: Map::default(),
+            #[cfg(feature = "mindscapes")]
             teams: Map::default(),
             units: Map::default(),
             turns: Map::default(),
@@ -144,8 +159,15 @@ impl SessionCache {
             extra: a.extra.iter().map(|x| x.as_ref().map_or_else(Sparse::default, |b| Sparse::of_rows(&b.at))).collect(),
             scratch_a: a.actors.iter().map(|m| Columns::zero(m.hits.len())).collect(),
             scratch_b: a.actors.iter().map(|m| Columns::zero(m.hits.len())).collect(),
+            base_cols: a.actors.iter().map(|m| (Vec::new(), Columns::zero(m.hits.len()))).collect(),
             scratch_vals: Vec::new(),
             scratch_recipe: Vec::new(),
+            scratch_base_key: Vec::new(),
+            scratch_squads: Vec::new(),
+            scratch_kits: Vec::new(),
+            scratch_done: Vec::new(),
+            scratch_priced: Vec::new(),
+            scratch_moved: Vec::new(),
         };
         for n in 0..count {
             let strike = &lab.base[n].strike;
@@ -247,19 +269,9 @@ impl SessionCache {
                 }
                 Slot::Two(_) => false,
             };
-            let (same, held, own, from) = if is_engine {
-                (c.engine_id == b.worn.engine_id && c.refine == b.worn.refine && !choice.replay_engine, &b.measured.engine, &b.own_engine, &b.worn.engine)
-            } else {
-                (c.four_id == b.worn.four_id && !choice.replay_four, &b.measured.four, &b.own_four, &b.worn.four)
-            };
-            let mut measured = if same { held.clone() } else { None };
-            if let Some(plan) = &lab.plan {
-                let p = if is_engine { lab.patched_run(n, plan, &c, measured, None, 0) } else { lab.patched_run(n, plan, &c, None, measured, 0) };
-                measured = if is_engine { p.engine } else { p.four };
-            }
+            let (_, measured, stacks) = lab.resolve_measured(n, &c, &choice, is_engine, &mut Vec::new());
             effect = if is_engine { c.engine.clone() } else { c.four.clone() };
-            let same_id = if is_engine { c.engine_id == b.worn.engine_id } else { c.four_id == b.worn.four_id };
-            wear.stacks = remap(own, from, &effect, same_id);
+            wear.stacks = stacks;
             if let Some(e) = &effect {
                 worn = lab.a.worn_item(n, e, measured.as_ref(), &wear, "", Some(&mut gates));
                 asks = measured.is_none() && e.is_stat_gated();
@@ -292,9 +304,7 @@ impl SessionCache {
         }
         let level = lab.level(n, choice);
         let mut patch = Sparse::default();
-        if let Some(plan) = &lab.plan
-            && let Some(x) = lab.patched_run(n, plan, &lab.base[n].worn, None, None, level.to).kit
-        {
+        if let Some(x) = lab.patch_kit(n, level.to, &mut Vec::new()) {
             patch = Sparse::of_rows(&x);
         }
         let mut pairs = lab.a.kit_pairs(&lab.r, n, &Some(choice.clone()));
@@ -302,14 +312,7 @@ impl SessionCache {
         let pairs = pairs
             .into_iter()
             .map(|p| {
-                let mut old = p.old.clone();
-                if p.changed
-                    && old.is_some()
-                    && let Some(x) = &p.new
-                    && x.by_mindscape
-                {
-                    old = Some(x.clone());
-                }
+                let old = p.effective_old().cloned();
                 let linear = p.e.bucket.is_some() && !p.e.is_hit_output() && p.e.output != "baseFlat" && p.e.input != KitInput::Impact;
                 TeamPair { pair: p, old, linear }
             })
@@ -326,12 +329,27 @@ impl SessionCache {
         let c = choice.unwrap_or(&plain);
         let build = me.build.with(c);
         let worn = Worn::plain(&build, lab.cand.as_ref().unwrap_or(&lab.r));
-        let pieces = slots_of(&build, c).into_iter().map(|s| (s, self.piece(lab, n, s))).collect::<Vec<_>>();
-        let mut shown = worn.shown_all();
-        for (_, p) in &pieces {
-            for k in 0..4 {
-                shown[k] += p.shown[k];
+        let gear_key: GearKey = (build.engine, build.refine, build.four, worn.twos, c.replay_engine, c.replay_four, c.mindscape, c.potential);
+        let (gear_stamp, pieces, piece_shown, asks, rank) = if let Some(prev) = self.outfits.get(n)
+            && prev.gear_key == gear_key
+        {
+            (prev.gear_stamp, prev.pieces.clone(), prev.piece_shown, prev.asks, prev.rank.clone())
+        } else {
+            let pieces = slots_of(&build, c).into_iter().map(|s| (s, self.piece(lab, n, s))).collect::<Rc<[_]>>();
+            let mut piece_shown = [0.0; 4];
+            let mut asks = false;
+            for (_, p) in pieces.iter() {
+                asks = asks || p.asks;
+                for k in 0..4 {
+                    piece_shown[k] += p.shown[k];
+                }
             }
+            let rank = self.rank(lab, n, c);
+            (self.next_id(), pieces, piece_shown, asks, rank)
+        };
+        let mut shown = worn.shown_all();
+        for k in 0..4 {
+            shown[k] += piece_shown[k];
         }
         let next = lab.r.inputs_of(&me.build, &b.worn, &b.played, Some((&build, worn.screen, shown)));
         let io = if lab.cand.is_some() {
@@ -342,7 +360,7 @@ impl SessionCache {
         };
         let mut stats = b.stats;
         if !c.is_empty() {
-            for (_, p) in &pieces {
+            for (_, p) in pieces.iter() {
                 for &stat in &p.squad_stats {
                     stats[stat.at()] = self.wearer_stat(lab, n, &pieces, &worn, next.screen, stat);
                 }
@@ -350,6 +368,10 @@ impl SessionCache {
         }
         Outfit {
             stamp: self.next_id(),
+            gear_key,
+            gear_stamp,
+            piece_shown,
+            asks,
             choice: choice.cloned(),
             inputs: lab.self_inputs(n, &next, self.resources[n].zip(lab.r.resources(&build))),
             pieces,
@@ -357,7 +379,7 @@ impl SessionCache {
             fixed: worn.fixed,
             io,
             stats,
-            rank: self.rank(lab, n, c),
+            rank,
         }
     }
 
@@ -457,6 +479,7 @@ impl SessionCache {
         part
     }
 
+    #[cfg(feature = "mindscapes")]
     fn team_mindscapes(&mut self, lab: &Lab, target: usize, priced: &[usize]) -> Rc<Part> {
         let key = (target, priced.to_vec());
         if let Some(p) = self.teams.get(&key) {
@@ -524,8 +547,8 @@ impl SessionCache {
         made
     }
 
-    fn team_kits(&mut self, lab: &Lab, target: usize) -> Vec<Team> {
-        let mut out = Vec::new();
+    fn fill_team_kits(&mut self, lab: &Lab, target: usize) {
+        self.scratch_kits.clear();
         for owner in 0..self.outfits.len() {
             if self.outfits[owner].choice.is_none() {
                 continue;
@@ -544,7 +567,7 @@ impl SessionCache {
                 };
                 if x.linear && x.pair.e.invert && self.sourced[target] && !x.pair.e.logs.is_empty() && x.pair.old.is_some() {
                     if let Some(turn) = self.turn(lab, owner, at, target) {
-                        out.push(Team::Turned(turn, self.outfits[owner].io.moved(x.pair.e.input)));
+                        self.scratch_kits.push(Team::Turned(turn, self.outfits[owner].io.moved(x.pair.e.input)));
                     }
                     continue;
                 }
@@ -553,11 +576,10 @@ impl SessionCache {
                 }
                 let part = self.unit(lab, owner, at, target, was);
                 if !part.cols.is_empty() {
-                    out.push(Team::Scaled(part, if x.linear { now - was } else { 1.0 }));
+                    self.scratch_kits.push(Team::Scaled(part, if x.linear { now - was } else { 1.0 }));
                 }
             }
         }
-        out
     }
 
     fn mask(&mut self, lab: &Lab, n: usize, attr: Attr) -> Rc<Vec<f64>> {
@@ -578,7 +600,7 @@ impl SessionCache {
     }
 
     fn dress(&mut self, lab: &Lab, n: usize, priced: &[usize]) -> bool {
-        let mut squads: Vec<(Slot, Rc<Part>, usize)> = Vec::new();
+        self.scratch_squads.clear();
         for w in 0..self.outfits.len() {
             if w == n {
                 continue;
@@ -593,22 +615,29 @@ impl SessionCache {
                 }
                 let part = self.squad_part(lab, n, w, slot, e);
                 if !part.cols.is_empty() || !part.gates.is_empty() {
-                    squads.push((slot, part, w));
+                    self.scratch_squads.push((slot, part, w));
                 }
             }
         }
-        let kits = self.team_kits(lab, n);
+        self.fill_team_kits(lab, n);
+        #[cfg(feature = "mindscapes")]
         let team = self.team_mindscapes(lab, n, priced);
-        self.scratch_recipe.clear();
-        self.scratch_recipe.push(self.outfits[n].stamp);
-        self.scratch_recipe.push(team.id);
-        for (_, p, w) in &squads {
-            self.scratch_recipe.push(p.id);
+        #[cfg(not(feature = "mindscapes"))]
+        let _ = priced;
+        self.scratch_base_key.clear();
+        self.scratch_base_key.push(self.outfits[n].gear_stamp);
+        #[cfg(feature = "mindscapes")]
+        self.scratch_base_key.push(team.id);
+        for (_, p, w) in &self.scratch_squads {
+            self.scratch_base_key.push(p.id);
             if !p.gates.is_empty() {
-                self.scratch_recipe.extend(self.outfits[*w].stats.map(bits));
+                self.scratch_base_key.extend(self.outfits[*w].stats.map(bits));
             }
         }
-        for x in &kits {
+        self.scratch_recipe.clear();
+        self.scratch_recipe.push(self.outfits[n].stamp);
+        self.scratch_recipe.extend_from_slice(&self.scratch_base_key);
+        for x in &self.scratch_kits {
             self.scratch_recipe.extend(match x {
                 Team::Scaled(p, k) => [p.id, k.to_bits()],
                 Team::Turned(p, k) => [p.0, k.to_bits()],
@@ -628,68 +657,101 @@ impl SessionCache {
         let o = &self.outfits[n];
         let seat = &mut self.seats[n];
         let empty = o.choice.as_ref().is_none_or(|c| c.is_empty());
+        let asks = !empty && o.asks;
         seat.level = o.rank.level.clone();
         seat.screen = o.screen;
         seat.crit_overflow = o.choice.as_ref().map_or(0.0, |c| c.crit_overflow.max(0.0));
         let d = &mut seat.d;
-        d.clear();
-        for (_, p) in &o.pieces {
-            d.add_sparse(&p.plain);
-        }
-        for f in &o.fixed {
-            if let Some(mask) = self.masks.get(&(n, f.attr)) {
-                add_times(d.of_mut(f.bucket), mask, f.value);
-            }
-        }
-        d.take_sparse(&self.worn[n]);
-        d.take_sparse(&self.squad[n]);
-        let mut done: Vec<Slot> = Vec::new();
-        for (slot, part, _) in &squads {
-            if done.iter().any(|x| same_item(*x, *slot)) {
-                continue;
-            }
-            done.push(*slot);
-            let alike = squads.iter().filter(|x| same_item(x.0, *slot)).collect::<Vec<_>>();
-            if alike.len() == 1 && part.gates.is_empty() {
-                d.add_sparse(&part.cols);
-                continue;
-            }
-            let most = &mut self.scratch_a[n];
-            let one = &mut self.scratch_b[n];
-            most.clear();
-            for (_, part, w) in alike {
-                one.clear();
-                one.add_sparse(&part.cols);
-                for g in &part.gates {
-                    g.pour(&Some(self.outfits[*w].stats), |_, _| 0.0, |i, k, v| one.set(i, k, one.get(i, k) + v));
-                }
-                for k in 0..BUCKETS {
-                    if one.uses(k) {
-                        for (to, x) in most.of_mut(k).iter_mut().zip(one.of(k)) {
-                            *to = to.max(*x);
+        let pour_squads =
+            |dst: &mut Columns, squads: &[(Slot, Rc<Part>, usize)], done: &mut Vec<Slot>, most: &mut Columns, one: &mut Columns, outfits: &[Outfit]| {
+                done.clear();
+                for (i, (slot, part, _)) in squads.iter().enumerate() {
+                    if done.iter().any(|x| same_item(*x, *slot)) {
+                        continue;
+                    }
+                    done.push(*slot);
+                    let mut count = 0;
+                    for (s, _, _) in &squads[i..] {
+                        if same_item(*s, *slot) {
+                            count += 1;
                         }
                     }
-                }
-            }
-            for k in 0..BUCKETS {
-                if most.uses(k) {
-                    add_to(d.of_mut(k), most.of(k));
-                }
-            }
-        }
-        for x in &kits {
-            match x {
-                Team::Scaled(p, k) => {
-                    for (bucket, v) in &p.cols.list {
-                        add_times(d.of_mut(*bucket), v, *k);
+                    if count == 1 && part.gates.is_empty() {
+                        dst.add_sparse(&part.cols);
+                        continue;
                     }
+                    most.clear();
+                    for (s, part, w) in &squads[i..] {
+                        if !same_item(*s, *slot) {
+                            continue;
+                        }
+                        one.clear();
+                        one.add_sparse(&part.cols);
+                        for g in &part.gates {
+                            g.pour(&Some(outfits[*w].stats), |_, _| 0.0, |hit, k, v| one.set(hit, k, one.get(hit, k) + v));
+                        }
+                        most.max_with(one);
+                    }
+                    dst.add_columns(most);
                 }
-                Team::Turned(p, k) => p.1.add(d, *k),
+            };
+        let add_fixed = |d: &mut Columns| {
+            for f in &o.fixed {
+                if let Some(mask) = self.masks.get(&(n, f.attr)) {
+                    add_times(d.of_mut(f.bucket), mask, f.value);
+                }
             }
-        }
-        d.add_sparse(&team.cols);
-        d.add_sparse(&self.extra[n]);
-        if !empty && o.pieces.iter().any(|p| p.1.asks) {
+        };
+        let add_kits = |d: &mut Columns| {
+            for x in &self.scratch_kits {
+                match x {
+                    Team::Scaled(p, k) => {
+                        for (bucket, v) in &p.cols.list {
+                            add_times(d.of_mut(*bucket), v, *k);
+                        }
+                    }
+                    Team::Turned(p, k) => p.1.add(d, *k),
+                }
+            }
+        };
+        if !asks {
+            let base = &mut self.base_cols[n];
+            if base.0 != self.scratch_base_key {
+                base.0.clear();
+                base.0.extend_from_slice(&self.scratch_base_key);
+                let b = &mut base.1;
+                b.clear();
+                for (_, p) in o.pieces.iter() {
+                    b.add_sparse(&p.plain);
+                }
+                b.take_sparse(&self.worn[n]);
+                b.take_sparse(&self.squad[n]);
+                pour_squads(b, &self.scratch_squads, &mut self.scratch_done, &mut self.scratch_a[n], &mut self.scratch_b[n], &self.outfits);
+                #[cfg(feature = "mindscapes")]
+                b.add_sparse(&team.cols);
+                b.add_sparse(&self.extra[n]);
+                for (_, p) in o.pieces.iter() {
+                    b.add_sparse(&p.reads);
+                }
+                b.add_sparse(&seat.level.at);
+                b.add_sparse(&o.rank.patch);
+            }
+            d.copy(&base.1);
+            add_fixed(d);
+            add_kits(d);
+        } else {
+            d.clear();
+            for (_, p) in o.pieces.iter() {
+                d.add_sparse(&p.plain);
+            }
+            add_fixed(d);
+            d.take_sparse(&self.worn[n]);
+            d.take_sparse(&self.squad[n]);
+            pour_squads(d, &self.scratch_squads, &mut self.scratch_done, &mut self.scratch_a[n], &mut self.scratch_b[n], &self.outfits);
+            add_kits(d);
+            #[cfg(feature = "mindscapes")]
+            d.add_sparse(&team.cols);
+            d.add_sparse(&self.extra[n]);
             let mut moved: Vec<(usize, usize, f64)> = Vec::new();
             for g in o.pieces.iter().flat_map(|p| &p.1.gates) {
                 g.pour(&None, |_, _| 0.0, |i, k, v| moved.push((i, k, -v)));
@@ -698,12 +760,12 @@ impl SessionCache {
             for (i, k, v) in moved {
                 d.of_mut(k)[i] += v;
             }
+            for (_, p) in o.pieces.iter() {
+                d.add_sparse(&p.reads);
+            }
+            d.add_sparse(&seat.level.at);
+            d.add_sparse(&o.rank.patch);
         }
-        for (_, p) in &o.pieces {
-            d.add_sparse(&p.reads);
-        }
-        d.add_sparse(&seat.level.at);
-        d.add_sparse(&o.rank.patch);
         lab.settle(n, seat, &o.inputs, None);
         true
     }
@@ -715,8 +777,17 @@ impl SessionCache {
                 self.outfits[n] = self.outfit(lab, n, choices[n].as_ref());
             }
         }
-        let priced = self.outfits.iter().map(|o| o.rank.level.to).collect::<Vec<_>>();
-        let moved = (0..count).map(|n| self.dress(lab, n, &priced)).collect::<Vec<_>>();
+        let mut priced = std::mem::take(&mut self.scratch_priced);
+        priced.clear();
+        #[cfg(feature = "mindscapes")]
+        priced.extend(self.outfits.iter().map(|o| o.rank.level.to));
+        self.scratch_moved.clear();
+        for n in 0..count {
+            let changed = self.dress(lab, n, &priced);
+            self.scratch_moved.push(changed);
+        }
+        self.scratch_priced = priced;
+        let moved = &self.scratch_moved;
         let seats = self.seats.iter().collect::<Vec<_>>();
         for n in 0..count {
             let reads = |m: usize| self.reads[n][m] || seats[n].level.plan.flats.iter().any(|f| f.mate.as_ref().is_some_and(|x| x.mate == m));

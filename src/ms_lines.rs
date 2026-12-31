@@ -335,7 +335,7 @@ impl MsBuckets {
     }
 
     pub fn say(&mut self, source: &str, why: &str) {
-        self.unread.push(note_of(source, why));
+        self.unread.push(note(source, why));
     }
 }
 

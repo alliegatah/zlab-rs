@@ -134,7 +134,17 @@ impl Table {
 
 pub fn plain(n: f64) -> String {
     let s = format!("{n}");
-    if s.ends_with(".0") { s[0..s.len() - 2].to_string() } else { s.clone() }
+    if let Some(head) = s.strip_suffix(".0") { head.to_string() } else { s }
+}
+
+pub fn id_text(n: Node<'_>, key: &str) -> String {
+    let Some(v) = n.get(key) else {
+        return String::new();
+    };
+    if let Some(s) = v.as_str() {
+        return s;
+    }
+    if let Some(x) = v.as_f64() { plain(x) } else { String::new() }
 }
 impl Table {
     pub fn has(&self, column: &str) -> bool {

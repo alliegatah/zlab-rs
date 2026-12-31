@@ -51,7 +51,7 @@ impl Lab {
             },
             four: set(c.four),
             two: c.twos[..slots].iter().map(|&t| set(t)).collect::<Vec<_>>().join(", "),
-            mains: c.mains.iter().map(|m| m.as_deref().unwrap_or("None")).collect::<Vec<_>>().join(", "),
+            mains: c.mains.iter().map(|m| m.map_or("None", MainStat::as_str)).collect::<Vec<_>>().join(", "),
             subs: subs.rolls().iter().zip(SUB_NAMES).filter(|x| *x.0 > 2.0).map(|(n, name)| format!("{} {name}", rolls(*n))).collect::<Vec<_>>().join(", "),
             dps: count(js_round(f.total / self.a.duration_sec)),
             change: change_text(if played != 0.0 { (f.total / played - 1.0) * 100.0 } else { 0.0 }),

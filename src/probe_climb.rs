@@ -48,7 +48,7 @@ pub fn probe_climb(a: Analysis, r: Registry, asked: Node<'_>, target: &str) -> S
             engine: c.engine.unwrap_or(0),
             four: c.four.unwrap_or(0),
             two: c.twos[0].unwrap_or(0),
-            mains: c.mains.into_iter().flatten().collect(),
+            mains: c.mains.into_iter().flatten().map(|m| m.as_str().to_string()).collect(),
             subs: [s.crit_rate, s.crit_dmg, s.atk_pct, s.ap, s.hp_pct, s.def_pct, s.flat_atk, s.flat_hp, s.flat_def, s.flat_pen],
         });
     }

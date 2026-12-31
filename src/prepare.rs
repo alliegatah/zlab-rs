@@ -1,3 +1,4 @@
+#[cfg(feature = "standalone")]
 use crate::vector::lane;
 use crate::*;
 
@@ -30,6 +31,9 @@ pub struct Prep {
 
 pub fn live_delta(shift: f64, shown: f64, pct: f64, flat: f64, combat: f64) -> f64 {
     shift * (1.0 + combat + pct) + shown * pct + flat
+}
+pub fn screen_delta(now: [f64; 3], worn: [f64; 3]) -> [f64; 3] {
+    [now[0] - worn[0], now[1] - worn[1], now[2] - worn[2]]
 }
 pub fn note(source: &str, why: &str) -> Note {
     Note { source: source.to_string(), why: why.to_string(), text: String::new(), line: String::new() }
@@ -136,6 +140,7 @@ impl Lab {
     }
 }
 
+#[cfg(feature = "standalone")]
 pub fn assumptions_of(c: &Worn, worn: &Worn) -> Vec<Assumed> {
     let mut out: Vec<Assumed> = Vec::new();
     for own in [false, true] {
@@ -248,6 +253,7 @@ pub fn live_direct(rows: &[Hit], hits: &[usize]) -> Vec<Option<usize>> {
     }
     out
 }
+#[cfg(feature = "standalone")]
 impl Lab {
     fn potential_notes(&self, n: usize, choice: &Choice) -> Vec<Note> {
         let me = &self.a.actors[n];
@@ -292,26 +298,12 @@ impl Lab {
         let name = self.a.cast.names[me.who].as_str();
         let built = me.build.with(choice);
         let c = self.candidate(&built, me.class);
-        let same_engine = c.engine_id == b.worn.engine_id && c.refine == b.worn.refine && !choice.replay_engine;
-        let same_four = c.four_id == b.worn.four_id && !choice.replay_four;
-        let own_engine = remap(&b.own_engine, &b.worn.engine, &c.engine, c.engine_id == b.worn.engine_id);
-        let own_four = remap(&b.own_four, &b.worn.four, &c.four, c.four_id == b.worn.four_id);
-        let mut m_engine: Option<Measured> = if same_engine { b.measured.engine.clone() } else { None };
-        let mut m_four: Option<Measured> = if same_four { b.measured.four.clone() } else { None };
-        let mut patch_kit: Option<Vec<[f64; 23]>> = None;
-        let mut patch_notes: Vec<Note> = Vec::new();
-        if let Some(plan) = &self.plan {
-            let p = self.patched_run(n, plan, &c, m_engine, m_four, level.to);
-            m_engine = p.engine.clone();
-            m_four = p.four.clone();
-            patch_kit = p.kit.clone();
-            patch_notes = p.notes.clone();
-        }
+        let mut patch_notes = Vec::new();
+        let (same_engine, m_engine, own_engine) = self.resolve_measured(n, &c, choice, true, &mut patch_notes);
+        let (same_four, m_four, own_four) = self.resolve_measured(n, &c, choice, false, &mut patch_notes);
+        let patch_kit = self.patch_kit(n, level.to, &mut patch_notes);
         let mut eq = b.eq.clone();
-        let mut screen: [f64; 3] = [0.0; 3];
-        for k in 0..3 {
-            screen[k] = c.screen[k] - b.worn.screen[k];
-        }
+        let screen = screen_delta(c.screen, b.worn.screen);
         let mut cb = self.a.worn_buckets(n, &c, &m_engine, &m_four, true, &None, &own_engine, &own_four);
         let mut gated = c.two_effects.iter().any(|e| e.is_stat_gated());
         if let Some(e) = &c.engine
@@ -450,6 +442,31 @@ pub fn remap(stacks: &Option<Vec<Option<Vec<f64>>>>, from: &Option<Effect>, to: 
     if x.lines.len() == y.lines.len() { stacks.clone() } else { None }
 }
 impl Lab {
+    pub fn resolve_measured(
+        &self,
+        n: usize,
+        c: &Worn,
+        choice: &Choice,
+        is_engine: bool,
+        notes: &mut Vec<Note>,
+    ) -> (bool, Option<Measured>, Option<Vec<Option<Vec<f64>>>>) {
+        let b = &self.base[n];
+        let (same, held, own, from, effect, same_id) = if is_engine {
+            (
+                c.engine_id == b.worn.engine_id && c.refine == b.worn.refine && !choice.replay_engine,
+                &b.measured.engine,
+                &b.own_engine,
+                &b.worn.engine,
+                &c.engine,
+                c.engine_id == b.worn.engine_id,
+            )
+        } else {
+            (c.four_id == b.worn.four_id && !choice.replay_four, &b.measured.four, &b.own_four, &b.worn.four, &c.four, c.four_id == b.worn.four_id)
+        };
+        let measured = held.as_ref().filter(|_| same).map(|m| self.patch_measured(n, c, is_engine, m, notes).unwrap_or_else(|| m.clone()));
+        (same, measured, remap(own, from, effect, same_id))
+    }
+
     pub fn mate_stat(&self, m: usize, sheer: bool, h: &Hit) -> Option<f64> {
         let hits = self.a.actors[m].hits.as_slice();
         let k = self.a.latest_direct(hits, h.time_sec)?;

@@ -17,9 +17,7 @@ fn main() {
         let engines: Vec<_> = what.engines.iter().copied().take(3).collect();
         let what = Search { engines: engines.clone(), ..what };
         let climbed = lab.optimise(n, &none, &start, &what);
-        let hold = |k: usize| ["ER", "AM", "Impact"].contains(&start.mains[k].as_deref().unwrap_or(""));
-        let opts: [&[&str]; 3] =
-            [&["CRIT Rate", "CRIT DMG", "ATK%", "HP%", "DEF%", "AP"], &["ATK%", "HP%", "DEF%", "PEN Ratio", "DMG%"], &["ATK%", "HP%", "DEF%"]];
+        let hold = |k: usize| start.mains[k].is_some_and(MainStat::is_timeline);
         let worn_two = start.twos[0].unwrap_or(0);
         let twos: Vec<usize> = if lab.r.moves_timeline(worn_two) {
             vec![worn_two]
@@ -33,9 +31,7 @@ fn main() {
                     if t == f {
                         continue;
                     }
-                    let pick = |k: usize| -> Vec<String> {
-                        if hold(k) { vec![start.mains[k].clone().unwrap()] } else { opts[k].iter().map(|x| x.to_string()).collect() }
-                    };
+                    let pick = |k: usize| -> Vec<MainStat> { if hold(k) { vec![start.mains[k].unwrap()] } else { MAIN_OPTIONS[k].to_vec() } };
                     for x in pick(0) {
                         for y in pick(1) {
                             for z in pick(2) {
@@ -44,7 +40,7 @@ fn main() {
                                     refine: Some(rf),
                                     four: Some(f),
                                     twos: [Some(t), start.twos[1], start.twos[2]],
-                                    mains: [Some(x.clone()), Some(y.clone()), Some(z)],
+                                    mains: [Some(x), Some(y), Some(z)],
                                     ..start.clone()
                                 };
                                 let mut team = none.clone();

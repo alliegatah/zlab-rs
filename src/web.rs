@@ -23,6 +23,7 @@ impl Web {
         self.say(encode(&Refused { error }))
     }
 
+    #[cfg(feature = "standalone")]
     fn open(&mut self, log: &[u8], loadout: &[u8]) -> Result<String, Fault> {
         self.lab = None;
         self.cache = None;
@@ -45,8 +46,8 @@ impl Web {
         let team = Doc::parse(team)?;
         let analysis = Analysis::build_site(&self.registry, log.root(), team.root())?;
         let lab = Lab::open_shared(analysis, self.registry.clone());
-        if lab.agent_at("").is_none() {
-            return Err(Fault::NotALog(NO_HITS.to_string()));
+        if lab.a.actors.iter().all(|m| m.hits.is_empty()) {
+            return Err(Fault::NotALog("no Agent has a hit in this log".to_string()));
         }
         self.cache = Some(SessionCache::new(&lab));
         self.lab = Some(lab);
@@ -88,6 +89,7 @@ pub unsafe extern "C" fn lab_data(web: *mut Web, name: *const u8, name_len: usiz
 
 /// # Safety
 /// `web` comes from `lab_new`; `log` and `loadout` are readable for their lengths.
+#[cfg(feature = "standalone")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lab_open(web: *mut Web, log: *const u8, log_len: usize, loadout: *const u8, loadout_len: usize) -> usize {
     let (web, log, loadout) = unsafe { (&mut *web, bytes(log, log_len), bytes(loadout, loadout_len)) };
@@ -112,6 +114,7 @@ pub unsafe extern "C" fn lab_open_site(web: *mut Web, log: *const u8, log_len: u
 
 /// # Safety
 /// `web` comes from `lab_new`; `agent` is readable for its length.
+#[cfg(feature = "standalone")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lab_view(
     web: *mut Web,
@@ -138,6 +141,7 @@ pub unsafe extern "C" fn lab_view(
 
 /// # Safety
 /// `web` comes from `lab_new`; `agent` is readable for its length.
+#[cfg(feature = "standalone")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lab_best(
     web: *mut Web,

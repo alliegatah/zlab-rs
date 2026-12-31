@@ -27,7 +27,7 @@ pub struct Choice {
     pub refine: Option<usize>,
     pub four: Option<usize>,
     pub twos: [Option<usize>; 3],
-    pub mains: [Option<String>; 3],
+    pub mains: [Option<MainStat>; 3],
     pub empty: Option<Vec<usize>>,
     pub subs: Option<Substats>,
     pub mindscape: Option<usize>,
@@ -82,8 +82,8 @@ impl Build {
             }
         }
         for i in 0..3 {
-            if let Some(m) = &c.mains[i] {
-                out.mains[i] = m.clone();
+            if let Some(m) = c.mains[i] {
+                out.mains[i] = m;
             }
         }
         if let Some(e) = &c.empty {
@@ -98,43 +98,31 @@ impl Build {
         out
     }
 
-    pub fn sets(&self) -> Vec<usize> {
-        let mut out: Vec<usize> = Vec::new();
-        if self.four != 0 {
-            out.push(self.four);
-        }
-        for &t in &self.twos {
-            if t != 0 && !out.contains(&t) {
-                out.push(t);
-            }
-        }
-        out
+    pub fn sets(&self) -> impl Iterator<Item = usize> + '_ {
+        let four = (self.four != 0).then_some(self.four);
+        four.into_iter().chain(self.twos.iter().enumerate().filter_map(|(i, &id)| (id != 0 && id != self.four && !self.twos[..i].contains(&id)).then_some(id)))
     }
 }
 
 impl Worn {
-    fn add_main(&mut self, m: &str, r: &Registry) {
-        let Some(main) = r.mainstats.get(m) else {
+    fn add_main(&mut self, m: MainStat, r: &Registry) {
+        let Some(main) = r.main_bonus(m) else {
             return;
         };
-        let bucket: usize = match main.stat.as_str() {
-            "critRate" => CRIT_RATE,
-            "critDmg" => CRIT_DMG,
-            "penRatio" => PEN_RATIO,
-            "ap" => AP,
-            "elemDmgPct" | "dmgPct" => DMG_BONUS,
-            _ => {
-                return;
-            }
+        let bucket = match main.stat.as_str() {
+            "elemDmgPct" | "dmgPct" => Some(DMG_BONUS),
+            s => bucket_of_stat(s).filter(|&k| k > FLAT_DEF),
         };
-        self.fixed.push(Fixed { bucket, value: main.value, attr: main.attr.for_damage() });
+        if let Some(bucket) = bucket {
+            self.fixed.push(Fixed { bucket, value: main.value, attr: main.attr.for_damage() });
+        }
     }
 
     pub fn of(b: &Build, r: &Registry, class: Class) -> Worn {
         let mut w = Worn::plain(b, r);
         w.engine = r.engine_effect(b.engine, b.refine, class);
         w.four = r.disc_effect(b.four, 4);
-        w.two_effects = b.sets().into_iter().filter_map(|id| r.two_effect(id)).collect();
+        w.two_effects = b.sets().filter_map(|id| r.two_effect(id)).collect();
         w
     }
 
@@ -162,15 +150,13 @@ impl Worn {
         {
             w.fixed.push(Fixed { bucket: k, value: a.value, attr: Attr::Unset });
         }
-        for m in &b.mains {
+        for m in b.mains {
             w.add_main(m, r);
         }
-        for (bucket, value) in [
-            (CRIT_RATE, b.subs.crit_rate * r.roll("crit_rate")),
-            (CRIT_DMG, b.subs.crit_dmg * r.roll("crit_dmg")),
-            (FLAT_PEN, b.subs.flat_pen * r.roll("flat_pen")),
-            (AP, b.subs.ap * r.roll("ap")),
-        ] {
+        let rv = &r.roll_values;
+        for (bucket, value) in
+            [(CRIT_RATE, b.subs.crit_rate * rv[0]), (CRIT_DMG, b.subs.crit_dmg * rv[1]), (FLAT_PEN, b.subs.flat_pen * rv[9]), (AP, b.subs.ap * rv[3])]
+        {
             if value != 0.0 {
                 w.fixed.push(Fixed { bucket, value, attr: Attr::Unset });
             }

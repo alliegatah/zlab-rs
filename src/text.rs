@@ -66,13 +66,13 @@ pub fn last_brackets(s: &str) -> Option<(usize, String)> {
     if inner.contains(")") {
         return None;
     }
-    Some((open, inner.clone()))
+    Some((open, inner))
 }
 impl SpanName {
     pub fn of(buff: &str) -> SpanName {
         let mut n = SpanName { modifier: buff.trim().to_string(), prefix: String::new(), caster: String::new() };
         if let Some(b) = last_brackets(&n.modifier) {
-            n.caster = b.1.clone();
+            n.caster = b.1;
             n.modifier = n.modifier[0..b.0].trim().to_string();
         }
         let from: usize = if n.modifier.starts_with("Suit_Ability_") {

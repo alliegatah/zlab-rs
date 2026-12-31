@@ -40,10 +40,7 @@ impl Lab {
                 *v += more;
             }
         }
-        let mut screen: [f64; 3] = [0.0; 3];
-        for k in 0..3 {
-            screen[k] = c.screen[k] - b.worn.screen[k];
-        }
+        let screen = screen_delta(c.screen, b.worn.screen);
         Some(self.a.shift_of(n, &d, screen, b.worn.screen))
     }
 

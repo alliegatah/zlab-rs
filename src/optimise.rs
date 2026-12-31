@@ -1,11 +1,8 @@
 use crate::*;
 
 const TIMELINE_STATS: [&str; 8] = ["energy", "er", "daze", "impactPct", "impact", "buildup", "am", "amPct"];
-const TIMELINE_MAINS: [&str; 5] = ["ER", "AM", "Impact", "Energy Regen", "Anomaly Mastery"];
-const MAIN_OPTIONS: [&[&str]; 3] =
-    [&["CRIT Rate", "CRIT DMG", "ATK%", "HP%", "DEF%", "AP"], &["ATK%", "HP%", "DEF%", "PEN Ratio", "DMG%"], &["ATK%", "HP%", "DEF%"]];
 const CRIT_TWOS: [usize; 2] = [31000, 32700];
-const CRIT_MAINS: [&str; 2] = ["CRIT Rate", "CRIT DMG"];
+const CRIT_MAINS: [MainStat; 2] = [MainStat::CritRate, MainStat::CritDmg];
 const GAIN: f64 = 1.0 + 1e-6;
 const BASE_ROLLS: f64 = 2.0;
 const MOST_ROLLS: f64 = 12.0;
@@ -113,18 +110,18 @@ impl Climb<'_, '_> {
         if !held_two {
             twos.extend(CRIT_TWOS.into_iter().filter(|&t| t != worn && t != four));
         }
-        let slot = c.mains[0].clone().unwrap_or_default();
-        let mut mains = vec![slot.clone()];
-        if let Some(k) = CRIT_MAINS.iter().position(|m| *m == slot) {
-            mains.push(CRIT_MAINS[1 - k].to_string());
+        let slot = c.mains[0].unwrap_or(MainStat::None);
+        let mut mains = vec![slot];
+        if let Some(k) = CRIT_MAINS.iter().position(|&m| m == slot) {
+            mains.push(CRIT_MAINS[1 - k]);
         }
         let first = *twos.first()?;
         let mut best: Option<(Choice, f64)> = None;
-        let start = self.value(&crit_at(c, &base, total, rolls, first, &slot));
-        for main in &mains {
+        let start = self.value(&crit_at(c, &base, total, rolls, first, slot));
+        for &main in &mains {
             for &two in &twos {
                 let room = |k: usize| {
-                    let same = [Some(main), c.mains[1].as_ref(), c.mains[2].as_ref()].into_iter().flatten().filter(|m| m.trim() == CRIT_MAINS[k]).count();
+                    let same = [Some(main), c.mains[1], c.mains[2]].into_iter().flatten().filter(|m| m.canon() == CRIT_MAINS[k]).count();
                     BASE_ROLLS + (MOST_ROLLS - 2.0 * same as f64).max(0.0) - base[k]
                 };
                 let (mut lo, mut hi) = ((total - room(1)).max(0.0), room(0).min(total));
@@ -176,16 +173,17 @@ impl Climb<'_, '_> {
     }
 
     fn main_steps(&self, now: &Choice, k: usize, dead: &[bool; 10]) -> Vec<Choice> {
-        let worn = canon_main(now.mains[k].as_deref().unwrap_or(""));
-        if TIMELINE_MAINS.contains(&worn) {
+        let worn = now.mains[k].unwrap_or(MainStat::None).canon();
+        if worn.is_timeline() {
             return Vec::new();
         }
         MAIN_OPTIONS[k]
             .iter()
-            .filter(|&&m| m != worn && !main_dead(m, dead))
+            .copied()
+            .filter(|&m| m != worn && !main_dead(m, dead))
             .map(|m| {
                 let mut c = now.clone();
-                c.mains[k] = Some(m.to_string());
+                c.mains[k] = Some(m);
                 c
             })
             .collect()
@@ -467,11 +465,11 @@ struct Spread {
     room: Room,
 }
 
-fn main_dead(m: &str, dead: &[bool; 10]) -> bool {
+fn main_dead(m: MainStat, dead: &[bool; 10]) -> bool {
     match m {
-        "AP" => dead[3],
-        "HP%" => dead[4],
-        "DEF%" => dead[5],
+        MainStat::Ap => dead[3],
+        MainStat::HpPct => dead[4],
+        MainStat::DefPct => dead[5],
         _ => false,
     }
 }
@@ -494,10 +492,10 @@ fn moved(c: &Choice, x: &Rolls, k: usize, by: f64) -> Choice {
     with_rolls(c, &y)
 }
 
-fn crit_at(c: &Choice, base: &[f64; 2], total: f64, rolls: f64, two: usize, main: &str) -> Choice {
+fn crit_at(c: &Choice, base: &[f64; 2], total: f64, rolls: f64, two: usize, main: MainStat) -> Choice {
     let mut out = c.clone();
     out.twos[0] = Some(two);
-    out.mains[0] = Some(main.to_string());
+    out.mains[0] = Some(main);
     if let Some(s) = &mut out.subs {
         s.crit_rate = base[0] + rolls;
         s.crit_dmg = base[1] + total - rolls;
@@ -513,7 +511,7 @@ impl Lab {
             refine: Some(b.refine),
             four: Some(b.four),
             twos: std::array::from_fn(|k| b.twos.get(k).copied()),
-            mains: std::array::from_fn(|k| b.mains.get(k).cloned()),
+            mains: b.mains.map(Some),
             subs: Some(b.subs),
             ..c.clone()
         }

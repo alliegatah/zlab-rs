@@ -1,8 +1,6 @@
 use loadout_lab::*;
 use std::time::Instant;
 
-const MAINS: [&[&str]; 3] = [&["CRIT Rate", "CRIT DMG", "ATK%", "HP%", "DEF%", "AP"], &["ATK%", "HP%", "DEF%", "PEN Ratio", "DMG%"], &["ATK%", "HP%", "DEF%"]];
-
 fn split<I: Sync, R: Send>(items: &[I], f: impl Fn(&[I]) -> R + Sync) -> Vec<R> {
     let f = &f;
     std::thread::scope(|s| {
@@ -11,7 +9,7 @@ fn split<I: Sync, R: Send>(items: &[I], f: impl Fn(&[I]) -> R + Sync) -> Vec<R> 
     })
 }
 
-fn spreads(live: &[usize], left: f64, x: Rolls, base: &Rolls, mains: &[Option<String>; 3], out: &mut Vec<Rolls>) {
+fn spreads(live: &[usize], left: f64, x: Rolls, base: &Rolls, mains: &[Option<MainStat>; 3], out: &mut Vec<Rolls>) {
     let Some(&k) = live.first() else {
         if left == 0.0 && legal_rolls(&x, mains) {
             out.push(x);
@@ -50,8 +48,14 @@ fn main() {
             (crit.total / crit.start - 1.0) * 100.0
         );
         for (name, c) in [("worn", &start), ("best", &best.choice)] {
-            let subs =
-                Search { engines: vec![(c.engine.unwrap(), c.refine.unwrap())], fours: vec![c.four.unwrap()], twos: false, mains: false, subs: Subs::All, hold: false };
+            let subs = Search {
+                engines: vec![(c.engine.unwrap(), c.refine.unwrap())],
+                fours: vec![c.four.unwrap()],
+                twos: false,
+                mains: false,
+                subs: Subs::All,
+                hold: false,
+            };
             let climbed = lab.optimise(n, &none, c, &subs);
             let worn = c.subs.as_ref().unwrap().rolls();
             let base = worn.map(|v| v.min(2.0));
@@ -96,8 +100,8 @@ fn main() {
         let here = Search { engines: vec![engine], ..all.clone() };
         let found = lab.optimise(n, &none, &start, &here);
         let t = Instant::now();
-        let held = |k: usize| ["ER", "AM", "Impact"].contains(&start.mains[k].as_deref().unwrap_or(""));
-        let options = |k: usize| if held(k) { vec![start.mains[k].clone().unwrap()] } else { MAINS[k].iter().map(|x| x.to_string()).collect() };
+        let held = |k: usize| start.mains[k].is_some_and(MainStat::is_timeline);
+        let options = |k: usize| if held(k) { vec![start.mains[k].unwrap()] } else { MAIN_OPTIONS[k].to_vec() };
         let worn_two = start.twos[0].unwrap_or(0);
         let mut twos = vec![worn_two];
         if !lab.r.moves_timeline(worn_two) {
@@ -116,7 +120,7 @@ fn main() {
             for y in options(1) {
                 for z in options(2) {
                     for &two in &twos {
-                        jobs.push(([Some(x.clone()), Some(y.clone()), Some(z.clone())], two));
+                        jobs.push(([Some(x), Some(y), Some(z)], two));
                     }
                 }
             }
@@ -124,7 +128,7 @@ fn main() {
         let mut top: (f64, String) = (0.0, String::new());
         for (mains, two) in &jobs {
             let fours = all.fours.iter().copied().filter(|f| f != two).collect::<Vec<_>>();
-            let c = Choice { mains: mains.clone(), twos: [Some(*two), start.twos[1], start.twos[2]], ..start.clone() };
+            let c = Choice { mains: *mains, twos: [Some(*two), start.twos[1], start.twos[2]], ..start.clone() };
             let f = lab.optimise(n, &none, &c, &Search { fours, twos: false, mains: false, subs: Subs::All, engines: vec![engine], hold: false });
             if f.total > top.0 && f.choice.engine == Some(engine.0) {
                 top = (f.total, format!("{:?} {:?} {:?} {:?}", f.choice.four, f.choice.twos[0], f.choice.mains, f.choice.subs.unwrap().rolls()));

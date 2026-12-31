@@ -176,6 +176,7 @@ pub struct KitEffect {
     pub durations: Vec<f64>,
     pub gains: Vec<Gain>,
     pub reach_ids: Vec<String>,
+    #[cfg(feature = "mindscapes")]
     pub up: Vec<UpWindow>,
 }
 
@@ -331,6 +332,7 @@ impl KitEffect {
             durations,
             gains,
             reach_ids: if let Some(r) = object(n, "reach") { texts(r, "skillIds") } else { Vec::new() },
+            #[cfg(feature = "mindscapes")]
             up: if let Some(w) = object(n, "upWindow") { vec![UpWindow::kit(w)] } else { Vec::new() },
         }
     }

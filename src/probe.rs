@@ -78,7 +78,7 @@ impl Analysis {
                 potential: b.potential,
                 four: b.four,
                 twos: b.twos.clone(),
-                mains: b.mains.clone(),
+                mains: b.mains.into_iter().map(|m| m.as_str().to_string()).collect(),
                 screen,
                 hits: x.hits.clone(),
                 damage: x.damage,
