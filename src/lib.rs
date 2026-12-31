@@ -26,13 +26,9 @@ mod fire;
 mod gear;
 mod hits;
 mod hold;
-#[cfg(feature = "probes")]
-mod identity;
 mod json;
 mod kit;
 mod line;
-#[cfg(feature = "standalone")]
-mod lineup;
 mod loadout;
 mod measure;
 #[cfg(feature = "mindscapes")]
@@ -56,22 +52,6 @@ mod patch;
 mod prepare;
 #[cfg(feature = "standalone")]
 mod price;
-#[cfg(feature = "probes")]
-mod probe;
-#[cfg(feature = "probes")]
-mod probe_climb;
-#[cfg(feature = "probes")]
-mod probe_da;
-#[cfg(feature = "probes")]
-mod probe_gear;
-#[cfg(feature = "probes")]
-mod probe_legal;
-#[cfg(feature = "probes")]
-mod probe_price;
-#[cfg(feature = "probes")]
-mod probe_team;
-#[cfg(feature = "probes")]
-mod probe_worn;
 mod registry;
 mod repair;
 mod report;
@@ -106,10 +86,6 @@ pub use da::*;
 pub use da_hit::*;
 #[cfg(feature = "da")]
 pub use da_stage::*;
-#[cfg(feature = "probes")]
-pub use identity::*;
-#[cfg(feature = "standalone")]
-pub use lineup::*;
 #[cfg(feature = "mindscapes")]
 pub use mindscape::*;
 #[cfg(feature = "mindscapes")]
@@ -126,22 +102,6 @@ pub use ms_window::*;
 pub use page::*;
 #[cfg(feature = "standalone")]
 pub use price::*;
-#[cfg(feature = "probes")]
-pub use probe::*;
-#[cfg(feature = "probes")]
-pub use probe_climb::*;
-#[cfg(feature = "probes")]
-pub use probe_da::*;
-#[cfg(feature = "probes")]
-pub use probe_gear::*;
-#[cfg(feature = "probes")]
-pub use probe_legal::*;
-#[cfg(feature = "probes")]
-pub use probe_price::*;
-#[cfg(feature = "probes")]
-pub use probe_team::*;
-#[cfg(feature = "probes")]
-pub use probe_worn::*;
 #[cfg(feature = "standalone")]
 pub use show::*;
 

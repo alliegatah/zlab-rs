@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "lab"
 path = "src/main.rs"
-required-features = ["probes"]
+required-features = ["standalone", "da"]
 
 [[example]]
 name = "agree"
@@ -33,11 +33,10 @@ required-features = ["standalone"]
 
 [features]
 default = ["full"]
-full = ["mindscapes", "da", "standalone", "probes"]
+full = ["mindscapes", "da", "standalone"]
 mindscapes = []
 da = []
 standalone = ["mindscapes"]
-probes = ["mindscapes", "da", "standalone"]
 site = []
 
 [dependencies]

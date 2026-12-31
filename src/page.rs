@@ -15,6 +15,59 @@ pub struct Item {
     pub name: String,
 }
 
+#[derive(Clone, Default)]
+pub struct Catalog {
+    pub engines: Vec<Item>,
+    pub discs: Vec<Item>,
+}
+
+impl Catalog {
+    pub fn read(root: Node<'_>) -> Catalog {
+        let mut c = Catalog::default();
+        if let Some(list) = root.get("wengines") {
+            for w in list.elems() {
+                c.engines.push(Item { id: number(w, "id") as usize, name: word(w, "name") });
+            }
+        }
+        if let Some(list) = root.get("discs") {
+            for d in list.elems() {
+                c.discs.push(Item { id: number(d, "id") as usize, name: word(d, "name") });
+            }
+        }
+        c
+    }
+}
+
+impl Registry {
+    pub fn fill_catalog(&mut self) {
+        for w in self.catalog.engines.iter_mut() {
+            if (w.name.is_empty() || w.name == "...")
+                && let Some(e) = self.engines.get(&w.id)
+            {
+                w.name = e.name.clone();
+            }
+        }
+        let mut ids = self.engines.keys().copied().collect::<Vec<_>>();
+        ids.sort();
+        for id in ids {
+            if !self.catalog.engines.iter().any(|w| w.id == id)
+                && let Some(e) = self.engines.get(&id)
+            {
+                self.catalog.engines.push(Item { id, name: e.name.clone() });
+            }
+        }
+        let mut sets = self.discs.keys().copied().collect::<Vec<_>>();
+        sets.sort();
+        for id in sets {
+            if !self.catalog.discs.iter().any(|d| d.id == id)
+                && let Some(d) = self.discs.get(&id)
+            {
+                self.catalog.discs.push(Item { id, name: d.name.clone() });
+            }
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct PageRow {
     pub name: String,
@@ -140,12 +193,10 @@ impl Registry {
     }
 
     pub fn sets(&self) -> Vec<Item> {
-        let mut list = self.catalog.discs.iter().map(|d| Item { id: d.id, name: d.name.clone() }).collect::<Vec<_>>();
+        let mut list = self.catalog.discs.clone();
         by_name(&mut list);
         let mut out: Vec<Item> = vec![Item { id: 0, name: "None".to_string() }];
-        for x in &list {
-            out.push(Item { id: x.id, name: x.name.clone() });
-        }
+        out.extend(list);
         out
     }
 }
@@ -248,11 +299,11 @@ impl Lab {
             return Err(NotALog { why: format!("no Agent called {who} has a hit in this log") }.into());
         };
         let mut p = self.worn_picks(n);
-        let engines = self.r.catalog.engines.iter().map(|e| Item { id: e.id, name: e.name.clone() }).collect::<Vec<_>>();
+        let engines = &self.r.catalog.engines;
         let sets = self.r.sets();
         p.mindscape = level_of(&option(args, "mindscape"), p.mindscape);
         p.refine = level_of(&option(args, "refine"), p.refine);
-        p.engine = gear_named(&engines, &option(args, "engine"), p.engine)?;
+        p.engine = gear_named(engines, &option(args, "engine"), p.engine)?;
         p.four = gear_named(&sets, &option(args, "four"), p.four)?;
         p.two = gear_named(&sets, &option(args, "two"), p.two)?;
         Ok((n, p))
