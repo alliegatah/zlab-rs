@@ -181,3 +181,23 @@ fn drive_disc_slots_are_unique_and_in_range() {
         assert_eq!(Build::all(loadout.root(), &r).is_ok(), valid);
     }
 }
+
+#[cfg(feature = "standalone")]
+#[test]
+fn trigger_an_m6_run_priced_lower_loses_the_extra_hits_of_m6_and_m4_unless_they_carry_daze() {
+    let registry = || Registry::load("data").ok().unwrap();
+    let loadout = doc(r#"{"avatars":[{"avatar_id":1361,"mindscape":{"level":6}}]}"#);
+    let priced = |daze: f64, level: &str| {
+        let log = doc(&format!(
+            r#"{{"durationSeconds":10,"hits":{{"columns":["time_s","attacker","target","damage","client_name","skill_id","daze"],"values":{{}},"rows":[[1,"Trigger","Boss",1000,"Attack Normal Charge Loop #01",1361005,1],[1,"Trigger","Boss",50000,"Attack Normal Charge SuperAttack #01",null,0],[5,"Trigger","Boss",3000,"Attack ChainAttack Talent #01",1361023,{daze}]]}}}}"#
+        ));
+        let lab = Lab::open(Analysis::build(&registry(), log.root(), loadout.root()).ok().unwrap(), registry());
+        let (n, picks) = lab.asked(&["--agent=Trigger".to_string(), format!("--mindscape={level}")]).ok().unwrap();
+        let view = lab.view(n, picks);
+        (view.rows[1].priced.clone(), view.unread.iter().any(|u| u.contains("not taken off")))
+    };
+    assert_eq!(priced(0.0, "M6"), ("5,400".to_string(), false));
+    assert_eq!(priced(0.0, "M5"), ("400".to_string(), false));
+    assert_eq!(priced(0.0, "M3"), ("92".to_string(), false));
+    assert_eq!(priced(245.0, "M3"), ("392".to_string(), true));
+}
